@@ -7,8 +7,6 @@ const controls = {
 const status = document.querySelector('#map-status');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const url = (file) => new URL(file, document.baseURI);
-const waterfallIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v11m5-12v12m5-9v9M4 17c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2M4 21c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2"/></svg>';
-
 function point(coordinates) {
   return { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates } };
 }
@@ -84,65 +82,59 @@ function addLabel(map, title, coordinates) {
   label.getElement().removeAttribute('aria-label');
 }
 
-function placeWaterfallMarker(map, marker, coordinates) {
-  const stage = document.querySelector('.map-stage');
-  const card = document.querySelector('.trail-card');
-  const tools = document.querySelector('.map-tools');
-  const layers = document.createElement('div');
-  layers.className = 'waterfall-overlay';
-  layers.innerHTML = '<svg class="waterfall-leader" aria-hidden="true"><line/><circle r="3"/></svg>';
-  const leader = layers.firstElementChild;
-  const line = leader.querySelector('line');
-  const dot = leader.querySelector('circle');
-  layers.append(marker);
-  stage.append(layers);
+function placeWaterfall(map, coordinates, focusTrail) {
+  const origin = maplibregl.MercatorCoordinate.fromLngLat(coordinates);
+  const unit = origin.meterInMercatorCoordinateUnits();
+  // The water drops from y=2.99 to y=0.32 in the model.
+  const metersPerUnit = 40 / (2.99 - .32);
+  const width = 5.64 * metersPerUnit;
+  const height = 4.7 * metersPerUnit;
+  const corner = (east, north) => new maplibregl.MercatorCoordinate(
+    origin.x + east * unit, origin.y - north * unit
+  ).toLngLat();
+  // Align the base pool with the mapped waterfall location.
+  const northwest = corner(-width / 2, height * .83);
+  const southeast = corner(width / 2, -height * .17);
+  const label = document.createElement('button');
+  label.type = 'button';
+  label.className = 'waterfall-name';
+  label.textContent = document.querySelector('#trail-title').textContent;
+  const stage = map.getContainer();
+  stage.append(label);
 
-  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-  let width, height, pinWidth, pinHeight, top, bottom, controlsLeft, controlsBottom;
-  function update() {
-    if (!width || !height || !pinHeight) return;
-    const point = map.project(coordinates);
-    const offscreen = point.x < 0 || point.x > width || point.y < 0 || point.y > height;
-    layers.classList.toggle('waterfall-overlay--offscreen', offscreen);
-    if (offscreen) return;
-    const above = point.y - pinHeight + 11;
-    const preferred = above >= top ? above : point.y + 9;
-    const y = Math.round(clamp(preferred, top, Math.max(top, bottom - pinHeight)));
-    const right = y < controlsBottom + 6 ? controlsLeft - 8 : width - 8;
-    const x = Math.round(clamp(point.x - pinWidth / 2, 8, right - pinWidth));
-    marker.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
-    const endX = clamp(point.x, x + 6, x + pinWidth - 6);
-    const endY = clamp(point.y, y + 4, y + pinHeight - 6);
-    leader.style.visibility = Math.hypot(endX - point.x, endY - point.y) > 13 ? 'visible' : 'hidden';
-    line.setAttribute('x1', point.x);
-    line.setAttribute('y1', point.y);
-    line.setAttribute('x2', endX);
-    line.setAttribute('y2', endY);
-    dot.setAttribute('cx', point.x);
-    dot.setAttribute('cy', point.y);
+  function project() {
+    const start = map.project(northwest);
+    const end = map.project(southeast);
+    const w = end.x - start.x;
+    label.style.transform = 'translate3d(' + (start.x+w/2) + 'px,' + (start.y-4) + 'px,0) translate(-50%,-100%)';
   }
-  function layout() {
-    const bounds = stage.getBoundingClientRect();
-    width = layers.clientWidth;
-    height = layers.clientHeight;
-    pinWidth = marker.offsetWidth;
-    pinHeight = marker.offsetHeight;
-    const controls = tools.getBoundingClientRect();
-    controlsLeft = controls.left - bounds.left;
-    controlsBottom = controls.bottom - bounds.top;
-    const floatingCard = getComputedStyle(card).position === 'absolute';
-    bottom = floatingCard ? card.getBoundingClientRect().top - bounds.top - 8 : height - 25;
-    top = floatingCard ? Math.max(8, Math.min(65, bottom - pinHeight)) : 10;
-    update();
-  }
-  const observer = new ResizeObserver(layout);
-  observer.observe(stage);
-  observer.observe(marker);
-  observer.observe(card);
-  observer.observe(tools);
-  map.on('move', update);
-  map.once('remove', () => observer.disconnect());
-  layout();
+  project();
+  map.on('move', project);
+  map.on('resize', project);
+  label.addEventListener('click', () => {
+    if (map.getZoom() >= 16) {
+      focusTrail();
+      return;
+    }
+    const height = stage.clientHeight;
+    const card = document.querySelector('.trail-card');
+    const compact = getComputedStyle(card).position === 'absolute';
+    const bottom = compact ? card.getBoundingClientRect().top - stage.getBoundingClientRect().top : height;
+    const available = bottom - (compact ? 65 : 0);
+    const offset = bottom - available * .28 - height / 2;
+    const zoom = Math.min(17.5, Math.log2(available * .56 / (512 * unit * 58)));
+    map.easeTo({ center: coordinates, offset: [0, offset], zoom,
+      duration: motion.matches ? 0 : 950 });
+  });
+  map.on('click', (event) => {
+    const start = map.project(northwest);
+    const end = map.project(southeast);
+    if (event.point.x >= start.x && event.point.x <= end.x &&
+        event.point.y >= start.y && event.point.y <= end.y) focusTrail();
+  });
+  import('./waterfall.js?v=6').then(({ mountWaterfall }) => {
+    mountWaterfall(map, origin, unit * metersPerUnit, motion);
+  }).catch((error) => console.warn('3D waterfall unavailable', error));
 }
 
 async function start() {
@@ -155,7 +147,7 @@ async function start() {
 
   const map = new maplibregl.Map({
     container: 'map', style: mapStyle(region), center: bounds.getCenter(), zoom: 10,
-    maxZoom: 17, maxPitch: 0, dragRotate: false, touchPitch: false, renderWorldCopies: false,
+    maxZoom: 19, maxPitch: 0, dragRotate: false, touchPitch: false, renderWorldCopies: false,
     attributionControl: false,
   });
   map.touchZoomRotate.disableRotation();
@@ -173,7 +165,7 @@ async function start() {
   function fit(nextBounds, ms = duration()) {
     selection = nextBounds;
     const insets = padding();
-    if (selection === trailBounds && map.getContainer().clientHeight >= 480) insets.top = Math.max(insets.top, 145);
+    if (selection === trailBounds) insets.top = Math.max(insets.top, 80);
     map.fitBounds(selection, { padding: insets, duration: ms, maxZoom: 14 });
   }
   function setMinimumZoom() {
@@ -196,26 +188,7 @@ async function start() {
     clearTimeout(loadTimeout);
     status.hidden = true;
     setMinimumZoom();
-    const marker = document.createElement('button');
-    marker.type = 'button';
-    marker.className = 'falls-marker';
-    marker.setAttribute('aria-label', 'ნინოსხევის ჩანჩქერი — ბილიკზე გადიდება');
-    const markerTitle = document.createElement('span');
-    markerTitle.className = 'waterfall-name';
-    markerTitle.textContent = 'ნინოსხევის ჩანჩქერი';
-    const model = document.createElement('span');
-    model.className = 'waterfall-model';
-    const fallback = document.createElement('span');
-    fallback.className = 'waterfall-fallback';
-    fallback.setAttribute('aria-hidden', 'true');
-    fallback.innerHTML = waterfallIcon;
-    model.append(fallback);
-    marker.append(markerTitle, model);
-    marker.addEventListener('click', focusTrail);
-    placeWaterfallMarker(map, marker, region.falls);
-    import('./waterfall.js').then(({ mountWaterfall }) => {
-      map.once('remove', mountWaterfall(model, motion));
-    }).catch((error) => console.warn('3D waterfall unavailable', error));
+    placeWaterfall(map, region.falls, focusTrail);
     addLabel(map, 'ლაგოდეხი', region.town);
     document.querySelector('#route-distance').textContent = new Intl.NumberFormat('ka-GE').format(region.trailLengthKm) + ' კმ · ერთი მიმართულებით';
     for (const button of Object.values(controls)) button.disabled = false;
@@ -225,8 +198,9 @@ async function start() {
     controls.trail.addEventListener('click', focusTrail);
     map.on('moveend', containCenter);
     map.on('resize', () => {
+      if (!map.getContainer().clientWidth || !map.getContainer().clientHeight) return;
       setMinimumZoom();
-      fit(selection, 0);
+      if (map.getZoom() < 15) fit(selection, 0);
     });
   });
 }

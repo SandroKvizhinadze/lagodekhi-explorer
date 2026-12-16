@@ -80,58 +80,21 @@ h1 { font-size: clamp(2rem, 3.1vw, 3rem); line-height: 1.15; letter-spacing: -.0
 .maplibregl-ctrl-attrib a { color: #e0e8df !important; }
 .maplibregl-ctrl-attrib-button { filter: invert(1); }
 .maplibregl-ctrl-scale { background: #151a1acc !important; border-color: #a7b6ad !important; color: #e4ece3 !important; }
-.waterfall-overlay { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-.waterfall-overlay--offscreen { visibility: hidden; }
-.waterfall-overlay--offscreen .falls-marker { pointer-events: none; }
-.waterfall-overlay .waterfall-leader { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; color: var(--water); stroke-width: 1.5; }
-.waterfall-overlay--offscreen .waterfall-leader { display: none; }
-.waterfall-leader circle { fill: var(--water); stroke: #10221d; }
-.falls-marker {
+.waterfall-name {
   position: absolute;
   top: 0;
   left: 0;
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  width: 168px;
-  min-width: 168px;
-  max-width: 168px;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--text);
-  border-radius: 13px;
-  cursor: pointer;
-}
-.waterfall-name {
-  display: block;
-  width: max-content;
-  max-width: 100%;
-  text-align: center;
-  position: relative;
   z-index: 1;
-  margin-bottom: -4px;
-  padding: 5px 9px;
+  font: 600 .78rem/1.25 Georgian, sans-serif;
+  white-space: nowrap;
+  color: #e3fbef;
+  background: #15221fed;
   border: 1px solid #638f78;
   border-radius: 8px;
-  background: #15221fed;
-  color: #e3fbef;
-  font-size: .78rem;
-  line-height: 1.25;
-  white-space: nowrap;
+  padding: 5px 9px;
   box-shadow: 0 3px 8px #070b08a8;
 }
-.falls-marker:hover .waterfall-name, .falls-marker:focus-visible .waterfall-name {
-  border-color: var(--lime);
-  color: #efffd5;
-}
-.waterfall-model { display: grid; place-items: center; position: relative; width: 120px; height: 100px; pointer-events: none; }
-.waterfall-canvas { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; filter: drop-shadow(0 6px 5px #0009); }
-.has-model .waterfall-canvas { visibility: visible; }
-.waterfall-fallback { display: grid; place-content: center; width: 48px; height: 48px; border: 1px solid var(--water); border-radius: 13px; color: #a2f3e4; background: #182c2b; }
-.waterfall-fallback svg { width: 26px; height: 26px; }
-.has-model .waterfall-fallback { visibility: hidden; }
+.waterfall-name:hover, .waterfall-name:focus-visible { border-color: var(--lime); }
 .place-tag { padding: 4px 8px; white-space: nowrap; background: #111917e8; color: #e3e9df; border: 1px solid #56634e; border-radius: 7px; font-size: .78rem; pointer-events: none; }
 
 @media (max-width: 780px) {

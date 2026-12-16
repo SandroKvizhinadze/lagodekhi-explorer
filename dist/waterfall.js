@@ -1,21 +1,17 @@
 import {
   AmbientLight, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DirectionalLight,
   DoubleSide, Group, HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  Object3D, OrthographicCamera, Scene, InstancedMesh, TorusGeometry, WebGLRenderer,
+  Object3D, Camera, Matrix4, Scene, InstancedMesh, TorusGeometry, WebGLRenderer,
 } from './vendor/three.module.min.js';
 
-export function mountWaterfall(container, motion) {
-  const renderer = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.6));
-  renderer.setSize(132, 110, false);
-  renderer.setClearColor(0x000000, 0);
-  renderer.domElement.setAttribute('aria-hidden', 'true');
-  renderer.domElement.className = 'waterfall-canvas';
-
+export function mountWaterfall(map, origin, scale, motion) {
   const scene = new Scene();
-  const camera = new OrthographicCamera(-2.82, 2.82, 2.35, -2.35, .1, 24);
-  camera.position.set(5.8, 4.3, 8.6);
-  camera.lookAt(0, 1.46, 0);
+  const camera = new Camera();
+  const modelMatrix = new Matrix4().makeTranslation(origin.x, origin.y, origin.z)
+    .scale({ x: scale, y: -scale, z: scale })
+    .multiply(new Matrix4().makeRotationX(.39))
+    .multiply(new Matrix4().makeRotationY(-.59))
+    .multiply(new Matrix4().makeTranslation(0, -.35, -.86));
   scene.add(new HemisphereLight(0xdaf9ff, 0x343d26, 2.25), new AmbientLight(0xd5edd1, .36));
   const sun = new DirectionalLight(0xffecc7, 2.35);
   sun.position.set(-4, 7, 5);
@@ -114,7 +110,7 @@ export function mountWaterfall(container, motion) {
     return wave;
   });
   const transform = new Object3D();
-  function render(seconds) {
+  function animateWater(seconds) {
     for (let i = 0; i < streaks.count; i += 1) {
       const t = (seconds*.89 + i*.371) % 1;
       const x = -.35 + (i*37 % 83)*.0084;
@@ -141,52 +137,54 @@ export function mountWaterfall(container, motion) {
       ripple.scale.set(.16+t*.94,.09+t*.43,1);
       ripple.material.opacity = (1-t)*.58;
     }
-    renderer.render(scene, camera);
   }
 
-  render(0);
-  container.append(renderer.domElement);
-  container.classList.add('has-model');
-  let visible = false;
-  let usable = true;
-  let previous = -100;
-  function frame(time) {
-    if (time - previous < 30) return;
-    previous = time;
-    render(time / 1000);
+  let renderer;
+  let timer;
+  let inView = false;
+  const location = origin.toLngLat();
+  function schedule() {
+    clearInterval(timer);
+    if (inView && !motion.matches && !document.hidden) {
+      timer = setInterval(() => map.triggerRepaint(), 1000 / 30);
+    }
   }
-  function syncAnimation() {
-    renderer.setAnimationLoop(visible && usable && !document.hidden && !motion.matches ? frame : null);
+  function updateVisibility() {
+    const visible = map.getBounds().contains(location) && map.getZoom() >= 12;
+    if (visible !== inView) {
+      inView = visible;
+      schedule();
+    }
   }
-  const observer = new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    syncAnimation();
+  map.addLayer({
+    id: 'ninoskhevi-waterfall',
+    type: 'custom',
+    renderingMode: '3d',
+    onAdd(map, gl) {
+      renderer = new WebGLRenderer({ canvas: map.getCanvas(), context: gl });
+      renderer.autoClear = false;
+      map.on('move', updateVisibility);
+      document.addEventListener('visibilitychange', schedule);
+      motion.addEventListener('change', schedule);
+      updateVisibility();
+    },
+    render(gl, options) {
+      camera.projectionMatrix.fromArray(options.defaultProjectionData.mainMatrix).multiply(modelMatrix);
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+      animateWater(motion.matches ? 0 : performance.now() / 1000);
+      renderer.resetState();
+      renderer.render(scene, camera);
+    },
+    onRemove() {
+      clearInterval(timer);
+      map.off('move', updateVisibility);
+      document.removeEventListener('visibilitychange', schedule);
+      motion.removeEventListener('change', schedule);
+      scene.traverse((object) => {
+        object.geometry?.dispose();
+        object.material?.dispose();
+      });
+      renderer.dispose();
+    },
   });
-  observer.observe(container);
-  document.addEventListener('visibilitychange', syncAnimation);
-  motion.addEventListener('change', syncAnimation);
-  renderer.domElement.addEventListener('webglcontextlost', (event) => {
-    event.preventDefault();
-    usable = false;
-    container.classList.remove('has-model');
-    syncAnimation();
-  });
-  renderer.domElement.addEventListener('webglcontextrestored', () => {
-    usable = true;
-    render(0);
-    container.classList.add('has-model');
-    syncAnimation();
-  });
-  return () => {
-    observer.disconnect();
-    document.removeEventListener('visibilitychange', syncAnimation);
-    motion.removeEventListener('change', syncAnimation);
-    renderer.setAnimationLoop(null);
-    scene.traverse((object) => {
-      object.geometry?.dispose();
-      object.material?.dispose();
-    });
-    renderer.dispose();
-    renderer.domElement.remove();
-  };
 }

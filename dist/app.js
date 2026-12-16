@@ -87,6 +87,7 @@ function addLabel(map, title, coordinates) {
 function placeWaterfallMarker(map, marker, coordinates) {
   const stage = document.querySelector('.map-stage');
   const card = document.querySelector('.trail-card');
+  const tools = document.querySelector('.map-tools');
   const layers = document.createElement('div');
   layers.className = 'waterfall-overlay';
   layers.innerHTML = '<svg class="waterfall-leader" aria-hidden="true"><line/><circle r="3"/></svg>';
@@ -97,17 +98,18 @@ function placeWaterfallMarker(map, marker, coordinates) {
   stage.append(layers);
 
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-  let width, height, pinWidth, pinHeight, top, bottom;
+  let width, height, pinWidth, pinHeight, top, bottom, controlsLeft, controlsBottom;
   function update() {
     if (!width || !height || !pinHeight) return;
     const point = map.project(coordinates);
     const offscreen = point.x < 0 || point.x > width || point.y < 0 || point.y > height;
     layers.classList.toggle('waterfall-overlay--offscreen', offscreen);
     if (offscreen) return;
-    const x = Math.round(clamp(point.x - pinWidth / 2, 8, width - pinWidth - 8));
     const above = point.y - pinHeight + 11;
     const preferred = above >= top ? above : point.y + 9;
     const y = Math.round(clamp(preferred, top, Math.max(top, bottom - pinHeight)));
+    const right = y < controlsBottom + 6 ? controlsLeft - 8 : width - 8;
+    const x = Math.round(clamp(point.x - pinWidth / 2, 8, right - pinWidth));
     marker.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
     const endX = clamp(point.x, x + 6, x + pinWidth - 6);
     const endY = clamp(point.y, y + 4, y + pinHeight - 6);
@@ -125,15 +127,19 @@ function placeWaterfallMarker(map, marker, coordinates) {
     height = layers.clientHeight;
     pinWidth = marker.offsetWidth;
     pinHeight = marker.offsetHeight;
+    const controls = tools.getBoundingClientRect();
+    controlsLeft = controls.left - bounds.left;
+    controlsBottom = controls.bottom - bounds.top;
     const floatingCard = getComputedStyle(card).position === 'absolute';
-    top = floatingCard ? 65 : 10;
     bottom = floatingCard ? card.getBoundingClientRect().top - bounds.top - 8 : height - 25;
+    top = floatingCard ? Math.max(8, Math.min(65, bottom - pinHeight)) : 10;
     update();
   }
   const observer = new ResizeObserver(layout);
   observer.observe(stage);
   observer.observe(marker);
   observer.observe(card);
+  observer.observe(tools);
   map.on('move', update);
   map.once('remove', () => observer.disconnect());
   layout();
@@ -157,14 +163,17 @@ async function start() {
   map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: 'metric' }), 'bottom-left');
 
   const duration = () => motion.matches ? 0 : 700;
-  const padding = () => matchMedia('(max-width: 780px)').matches && !matchMedia('(max-height: 500px) and (orientation: landscape)').matches
-    ? { top: 75, left: 24, right: 62, bottom: 167 }
-    : { top: 43, left: 47, right: 75, bottom: 43 };
+  function padding() {
+    const short = matchMedia('(max-height: 500px) and (orientation: landscape)').matches;
+    if (short && matchMedia('(max-width: 599px)').matches) return { top: 70, left: 20, right: 61, bottom: 96 };
+    if (!short && matchMedia('(max-width: 780px)').matches) return { top: 75, left: 24, right: 62, bottom: 167 };
+    return { top: 43, left: 47, right: 75, bottom: 43 };
+  }
   let selection = bounds;
   function fit(nextBounds, ms = duration()) {
     selection = nextBounds;
     const insets = padding();
-    if (selection === trailBounds) insets.top = Math.max(insets.top, 145);
+    if (selection === trailBounds && map.getContainer().clientHeight >= 480) insets.top = Math.max(insets.top, 145);
     map.fitBounds(selection, { padding: insets, duration: ms, maxZoom: 14 });
   }
   function setMinimumZoom() {

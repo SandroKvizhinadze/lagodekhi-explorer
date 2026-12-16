@@ -94,9 +94,9 @@ h1 { font-size: clamp(2rem, 3.1vw, 3rem); line-height: 1.15; letter-spacing: -.0
   display: flex;
   align-items: center;
   flex-direction: column;
-  width: 132px;
-  min-width: 132px;
-  max-width: 132px;
+  width: 168px;
+  min-width: 168px;
+  max-width: 168px;
   border: 0;
   padding: 0;
   background: transparent;
@@ -107,7 +107,7 @@ h1 { font-size: clamp(2rem, 3.1vw, 3rem); line-height: 1.15; letter-spacing: -.0
 .waterfall-name {
   display: block;
   width: max-content;
-  max-width: 180px;
+  max-width: 100%;
   text-align: center;
   position: relative;
   z-index: 1;
@@ -156,4 +156,31 @@ h1 { font-size: clamp(2rem, 3.1vw, 3rem); line-height: 1.15; letter-spacing: -.0
   .brand { padding: 0; box-shadow: none; border: 0; background: transparent; white-space: normal; }
   .map-heading, .legend { display: none; }
   .maplibregl-ctrl-bottom-left { bottom: 0; }
+}
+
+@media (max-height: 500px) and (orientation: landscape) and (max-width: 599px) {
+  .explorer { display: block; }
+  .map-stage { position: absolute; }
+  .info { display: contents; }
+  .brand {
+    position: absolute;
+    top: 9px;
+    left: 9px;
+    border: 1px solid var(--line);
+    background: #191e1fee;
+    padding: 5px 9px 5px 5px;
+  }
+  .trail-card {
+    position: absolute;
+    left: 9px;
+    right: 9px;
+    bottom: 25px;
+    grid-template-columns: 34px minmax(0,1fr) auto;
+    padding: 7px;
+  }
+  .trail-icon { padding: 8px; }
+  .trail-details h2 { font-size: .78rem; }
+  .trail-details p { font-size: .7rem; }
+  .trail-card .focus-button { grid-column: auto; min-height: 38px; width: auto; padding: 5px 9px; font-size: .76rem; }
+  .maplibregl-ctrl-bottom-left { bottom: 88px; }
 }

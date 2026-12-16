@@ -84,6 +84,61 @@ function addLabel(map, title, coordinates) {
   label.getElement().removeAttribute('aria-label');
 }
 
+function placeWaterfallMarker(map, marker, coordinates) {
+  const stage = document.querySelector('.map-stage');
+  const card = document.querySelector('.trail-card');
+  const layers = document.createElement('div');
+  layers.className = 'waterfall-overlay';
+  layers.innerHTML = '<svg class="waterfall-leader" aria-hidden="true"><line/><circle r="3"/></svg>';
+  const leader = layers.firstElementChild;
+  const line = leader.querySelector('line');
+  const dot = leader.querySelector('circle');
+  layers.append(marker);
+  stage.append(layers);
+
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  let width, height, pinWidth, pinHeight, top, bottom;
+  function update() {
+    if (!width || !height || !pinHeight) return;
+    const point = map.project(coordinates);
+    const offscreen = point.x < 0 || point.x > width || point.y < 0 || point.y > height;
+    layers.classList.toggle('waterfall-overlay--offscreen', offscreen);
+    if (offscreen) return;
+    const x = Math.round(clamp(point.x - pinWidth / 2, 8, width - pinWidth - 8));
+    const above = point.y - pinHeight + 11;
+    const preferred = above >= top ? above : point.y + 9;
+    const y = Math.round(clamp(preferred, top, Math.max(top, bottom - pinHeight)));
+    marker.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+    const endX = clamp(point.x, x + 6, x + pinWidth - 6);
+    const endY = clamp(point.y, y + 4, y + pinHeight - 6);
+    leader.style.visibility = Math.hypot(endX - point.x, endY - point.y) > 13 ? 'visible' : 'hidden';
+    line.setAttribute('x1', point.x);
+    line.setAttribute('y1', point.y);
+    line.setAttribute('x2', endX);
+    line.setAttribute('y2', endY);
+    dot.setAttribute('cx', point.x);
+    dot.setAttribute('cy', point.y);
+  }
+  function layout() {
+    const bounds = stage.getBoundingClientRect();
+    width = layers.clientWidth;
+    height = layers.clientHeight;
+    pinWidth = marker.offsetWidth;
+    pinHeight = marker.offsetHeight;
+    const floatingCard = getComputedStyle(card).position === 'absolute';
+    top = floatingCard ? 65 : 10;
+    bottom = floatingCard ? card.getBoundingClientRect().top - bounds.top - 8 : height - 25;
+    update();
+  }
+  const observer = new ResizeObserver(layout);
+  observer.observe(stage);
+  observer.observe(marker);
+  observer.observe(card);
+  map.on('move', update);
+  map.once('remove', () => observer.disconnect());
+  layout();
+}
+
 async function start() {
   const response = await fetch(url('region.json'));
   if (!response.ok) throw new Error('Map geometry unavailable');
@@ -148,13 +203,7 @@ async function start() {
     model.append(fallback);
     marker.append(markerTitle, model);
     marker.addEventListener('click', focusTrail);
-    new maplibregl.Marker({
-      element: marker,
-      anchor: 'bottom',
-      offset: [0, 15],
-      pitchAlignment: 'viewport',
-      rotationAlignment: 'viewport',
-    }).setLngLat(region.falls).addTo(map);
+    placeWaterfallMarker(map, marker, region.falls);
     import('./waterfall.js').then(({ mountWaterfall }) => {
       map.once('remove', mountWaterfall(model, motion));
     }).catch((error) => console.warn('3D waterfall unavailable', error));

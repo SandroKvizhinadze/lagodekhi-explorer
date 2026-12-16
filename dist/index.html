@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ka">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#121617">
+  <meta name="description" content="ლაგოდეხის მუნიციპალიტეტის ინტერაქტიული რუკა და ნინოსხევის ჩანჩქერის სალაშქრო ბილიკი.">
+  <title>ლაგოდეხის ექსპლორერი</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/maplibre-gl.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main class="explorer">
+    <section class="map-stage" aria-label="ლაგოდეხის ინტერაქტიული რუკა">
+      <div id="map" class="map"></div>
+      <div class="map-tools" role="group" aria-label="რუკის მართვა">
+        <button id="zoom-in" class="map-button" aria-label="გადიდება" title="გადიდება" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button id="zoom-out" class="map-button" aria-label="დაპატარავება" title="დაპატარავება" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+        </button>
+        <button id="overview" class="map-button" aria-label="მთელი მუნიციპალიტეტის ჩვენება" title="მთელი მუნიციპალიტეტის ჩვენება" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <div id="map-status" class="map-status" role="status">რუკა იტვირთება…</div>
+    </section>
+
+    <aside class="info">
+      <header class="brand">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m15.7 8.3-2 5.4-5.4 2 2-5.4z"/></svg>
+        </span>
+        <span>ლაგოდეხის ექსპლორერი</span>
+      </header>
+      <div class="map-heading">
+        <h1>ლაგოდეხი</h1>
+        <p>მუნიციპალიტეტის სალაშქრო რუკა</p>
+      </div>
+      <section class="trail-card" aria-labelledby="trail-title">
+        <div class="trail-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M7 4v11m5-13v12m5-9v10M4 18c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2M4 22c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2"/></svg>
+        </div>
+        <div class="trail-details">
+          <h2 id="trail-title">ნინოსხევის ჩანჩქერი</h2>
+          <p id="route-distance">სალაშქრო ბილიკი</p>
+        </div>
+        <button id="focus-trail" class="focus-button" type="button" disabled>ბილიკზე გადიდება</button>
+      </section>
+      <div class="legend" aria-label="რუკის აღნიშვნები">
+        <span><i class="legend-boundary"></i> მუნიციპალიტეტის საზღვარი</span>
+        <span><i class="legend-trail"></i> სალაშქრო ბილიკი</span>
+      </div>
+    </aside>
+  </main>
+</body>
+</html>

@@ -10,9 +10,9 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="vendor/maplibre-gl.css">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=10">
   <script defer src="vendor/maplibre-gl.js"></script>
-  <script defer src="app.js?v=6"></script>
+  <script defer src="app.js?v=10"></script>
 </head>
 <body>
   <main class="explorer">
@@ -27,6 +27,9 @@
         </button>
         <button id="overview" class="map-button" aria-label="მთელი მუნიციპალიტეტის ჩვენება" title="მთელი მუნიციპალიტეტის ჩვენება" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+        <button id="audio" class="map-button" aria-label="ხმის გამორთვა">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="mute" d="m16 10 5 5m0-5-5 5"/></svg>
         </button>
       </div>
       <div id="map-status" class="map-status" role="status">რუკა იტვირთება…</div>

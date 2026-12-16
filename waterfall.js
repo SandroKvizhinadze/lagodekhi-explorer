@@ -1,3 +1,4 @@
+import {woodland} from './forest.js?v=10';
 import {
   AmbientLight, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DirectionalLight,
   DoubleSide, Group, HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
@@ -9,7 +10,7 @@ export function mountWaterfall(map, origin, scale, motion) {
   const camera = new Camera();
   const modelMatrix = new Matrix4().makeTranslation(origin.x, origin.y, origin.z)
     .scale({ x: scale, y: -scale, z: scale })
-    .multiply(new Matrix4().makeRotationX(.39))
+    .multiply(new Matrix4().makeRotationX(.54))
     .multiply(new Matrix4().makeRotationY(-.59))
     .multiply(new Matrix4().makeTranslation(0, -.35, -.86));
   scene.add(new HemisphereLight(0xdaf9ff, 0x343d26, 2.25), new AmbientLight(0xd5edd1, .36));
@@ -139,7 +140,7 @@ export function mountWaterfall(map, origin, scale, motion) {
     }
   }
 
-  let renderer;
+  const forest=woodland(map,origin,motion);let renderer;
   let timer;
   let inView = false;
   const location = origin.toLngLat();
@@ -150,7 +151,7 @@ export function mountWaterfall(map, origin, scale, motion) {
     }
   }
   function updateVisibility() {
-    const visible = map.getBounds().contains(location) && map.getZoom() >= 12;
+    const visible = map.getZoom()>=13 || (map.getBounds().contains(location)&&map.getZoom()>=12);
     if (visible !== inView) {
       inView = visible;
       schedule();
@@ -172,8 +173,8 @@ export function mountWaterfall(map, origin, scale, motion) {
       camera.projectionMatrix.fromArray(options.defaultProjectionData.mainMatrix).multiply(modelMatrix);
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       animateWater(motion.matches ? 0 : performance.now() / 1000);
-      renderer.resetState();
-      renderer.render(scene, camera);
+      renderer.resetState();renderer.clearDepth();
+      forest.render(renderer,options.defaultProjectionData.mainMatrix);renderer.clearDepth();renderer.render(scene, camera);
     },
     onRemove() {
       clearInterval(timer);
@@ -184,7 +185,7 @@ export function mountWaterfall(map, origin, scale, motion) {
         object.geometry?.dispose();
         object.material?.dispose();
       });
-      renderer.dispose();
+      forest.dispose();renderer.dispose();
     },
   });
 }

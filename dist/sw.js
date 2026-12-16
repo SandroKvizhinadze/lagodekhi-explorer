@@ -1,6 +1,6 @@
-const name = 'lagodekhi-shell-v4';
+const name = 'lagodekhi-shell-v5';
 const files = [
-  './index.html','./style.css','./app.js','./region.json','./manifest.webmanifest',
+  './index.html','./style.css?v=4','./app.js?v=4','./region.json','./manifest.webmanifest',
   './icon.svg','./icon-192.png','./icon-512.png','./vendor/maplibre-gl.js',
   './vendor/maplibre-gl.css','./vendor/georgian.woff2',
   './waterfall.js','./vendor/three.module.min.js','./vendor/three.core.min.js',

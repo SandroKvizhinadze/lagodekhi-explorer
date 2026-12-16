@@ -1,0 +1,112 @@
+@font-face {
+  font-family: Georgian;
+  src: url("vendor/georgian.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+:root {
+  color-scheme: dark;
+  --base: #121617;
+  --panel: #181d1e;
+  --tile: #212628;
+  --line: #353d3c;
+  --text: #f2f5ed;
+  --muted: #afb9b3;
+  --lime: #b5ed54;
+  --water: #72ddd3;
+  font-family: Georgian, "Segoe UI", system-ui, sans-serif;
+  font-weight: 600;
+  background: var(--base);
+  color: var(--text);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button { font: inherit; cursor: pointer; }
+button:disabled { opacity: .48; cursor: default; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--water); outline-offset: 3px; }
+button, a { -webkit-tap-highlight-color: transparent; }
+svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+.explorer { height: 100dvh; min-height: 410px; display: grid; grid-template-columns: minmax(290px, 330px) 1fr; }
+.map-stage { grid-column: 2; grid-row: 1; position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #111416; }
+.map { position: absolute; inset: 0; }
+.info {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding: 29px 22px 22px;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  overflow: auto;
+}
+.brand { display: flex; gap: 10px; align-items: center; min-height: 34px; font-size: .9rem; white-space: nowrap; }
+.brand-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; color: #1c2610; background: var(--lime); border-radius: 11px; }
+.brand-icon svg { width: 22px; height: 22px; }
+.map-heading { padding: 15px 0 4px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(2rem, 3.1vw, 3rem); line-height: 1.15; letter-spacing: -.055em; }
+.map-heading p { color: var(--muted); font-size: .955rem; line-height: 1.5; margin-top: 9px; }
+.trail-card {
+  display: grid;
+  grid-template-columns: 43px minmax(0,1fr);
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 19px;
+  background: var(--tile);
+  padding: 13px;
+}
+.trail-icon { border-radius: 13px; background: #223633; color: var(--water); padding: 10px; aspect-ratio: 1; }
+.trail-details h2 { font-size: .96rem; line-height: 1.35; }
+.trail-details p { color: var(--muted); font-size: .84rem; line-height: 1.35; margin-top: 5px; }
+.focus-button { grid-column: 1/-1; width: 100%; min-height: 46px; border: 1px solid transparent; border-radius: 12px; color: #152009; background: var(--lime); font-size: .9rem; }
+.focus-button:hover:not(:disabled) { background: #c8fb70; }
+.legend { display: grid; gap: 12px; font-size: .81rem; color: var(--muted); }
+.legend span { display: flex; gap: 10px; align-items: center; }
+.legend i { display: inline-block; flex: 0 0 21px; border-radius: 2px; }
+.legend-boundary { border-top: 2px solid #a8d650; }
+.legend-trail { border-top: 3px dashed #dcfa91; }
+
+.map-tools { position: absolute; z-index: 2; display: grid; gap: 7px; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); }
+.map-button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--text); border: 1px solid var(--line); background: #1c2324; box-shadow: 0 4px 12px #0005; }
+.map-button:hover:not(:disabled) { color: var(--lime); border-color: #829c52; }
+.map-button svg { width: 21px; height: 21px; }
+.map-status { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%,-50%); width: max-content; max-width: min(86%,420px); text-align: center; color: var(--muted); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; background: var(--panel); font-size: .9rem; }
+.map-status[hidden] { display: none; }
+.maplibregl-ctrl-attrib { background: #1b2122ed !important; color: #c9d3cb !important; }
+.maplibregl-ctrl-attrib a { color: #e0e8df !important; }
+.maplibregl-ctrl-attrib-button { filter: invert(1); }
+.maplibregl-ctrl-scale { background: #151a1acc !important; border-color: #a7b6ad !important; color: #e4ece3 !important; }
+.falls-marker { position: relative; display: grid; place-content: center; width: 46px; height: 46px; border-radius: 16px; border: 1px solid #7ce3d2; background: #182c2b; color: #a2f3e4; text-shadow: 0 0 8px #73dccd; box-shadow: 0 0 22px #5ddcc04f; }
+.falls-marker::before { content: ""; pointer-events: none; position: absolute; inset: -3px; border: 1px solid var(--water); border-radius: 18px; animation: ripple 2.8s ease-out infinite; }
+.falls-marker svg { width: 25px; height: 25px; }
+.place-tag { padding: 4px 8px; white-space: nowrap; background: #111917e8; color: #e3e9df; border: 1px solid #56634e; border-radius: 7px; font-size: .78rem; pointer-events: none; }
+.place-tag--falls { color: #e2fbf0; border-color: #4b897b; }
+@keyframes ripple { 0% { opacity: .85; transform: scale(.95); } 80%, 100% { opacity: 0; transform: scale(1.42); } }
+@media (prefers-reduced-motion: reduce) { .falls-marker::before { animation: none; opacity: 0; } }
+
+@media (max-width: 780px) {
+  .explorer { display: block; position: relative; min-height: 480px; }
+  .map-stage { position: absolute; inset: 0; }
+  .info { display: contents; }
+  .brand { position: absolute; top: max(14px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); z-index: 3; border: 1px solid var(--line); background: #191e1fee; padding: 7px 11px 7px 7px; border-radius: 15px; box-shadow: 0 3px 14px #0006; }
+  .brand-icon { width: 29px; height: 29px; flex-basis: 29px; border-radius: 9px; }
+  .brand-icon svg { width: 19px; height: 19px; }
+  .map-heading { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
+  .trail-card { position: absolute; z-index: 3; bottom: max(32px, calc(env(safe-area-inset-bottom) + 25px)); left: 12px; right: 12px; background: #1b2223f2; padding: 10px; gap: 9px; box-shadow: 0 10px 28px #0008; }
+  .trail-card .focus-button { min-height: 43px; }
+  .legend { display: none; }
+  .map-tools { right: 11px; }
+  .maplibregl-ctrl-bottom-left { bottom: max(151px, calc(env(safe-area-inset-bottom) + 144px)); }
+}
+@media (max-height: 500px) and (orientation: landscape) and (max-width: 900px) {
+  .explorer { display: grid; grid-template-columns: 230px 1fr; min-height: 0; }
+  .map-stage { position: relative; }
+  .info { display: flex; gap: 12px; padding: 12px; }
+  .brand, .trail-card { position: static; }
+  .brand { padding: 0; box-shadow: none; border: 0; background: transparent; white-space: normal; }
+  .map-heading, .legend { display: none; }
+  .maplibregl-ctrl-bottom-left { bottom: 0; }
+}

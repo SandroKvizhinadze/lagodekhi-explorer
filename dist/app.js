@@ -148,8 +148,13 @@ async function start() {
     model.append(fallback);
     marker.append(markerTitle, model);
     marker.addEventListener('click', focusTrail);
-    new maplibregl.Marker({ element: marker, anchor: 'bottom', offset: [0, 15] })
-      .setLngLat(region.falls).addTo(map);
+    new maplibregl.Marker({
+      element: marker,
+      anchor: 'bottom',
+      offset: [0, 15],
+      pitchAlignment: 'viewport',
+      rotationAlignment: 'viewport',
+    }).setLngLat(region.falls).addTo(map);
     import('./waterfall.js').then(({ mountWaterfall }) => {
       map.once('remove', mountWaterfall(model, motion));
     }).catch((error) => console.warn('3D waterfall unavailable', error));

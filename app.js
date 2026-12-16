@@ -74,11 +74,11 @@ function mapStyle(region) {
   };
 }
 
-function addLabel(map, title, coordinates, waterfall = false) {
+function addLabel(map, title, coordinates) {
   const element = document.createElement('span');
-  element.className = waterfall ? 'place-tag place-tag--falls' : 'place-tag';
+  element.className = 'place-tag';
   element.textContent = title;
-  const label = new maplibregl.Marker({ element, anchor: 'top', offset: [0, waterfall ? 28 : 12] })
+  const label = new maplibregl.Marker({ element, anchor: 'top', offset: [0, 12] })
     .setLngLat(coordinates).addTo(map);
   label.getElement().removeAttribute('role');
   label.getElement().removeAttribute('aria-label');
@@ -108,7 +108,9 @@ async function start() {
   let selection = bounds;
   function fit(nextBounds, ms = duration()) {
     selection = nextBounds;
-    map.fitBounds(selection, { padding: padding(), duration: ms, maxZoom: 14 });
+    const insets = padding();
+    if (selection === trailBounds) insets.top = Math.max(insets.top, 145);
+    map.fitBounds(selection, { padding: insets, duration: ms, maxZoom: 14 });
   }
   function setMinimumZoom() {
     const overview = map.cameraForBounds(bounds, { padding: padding() });
@@ -134,10 +136,23 @@ async function start() {
     marker.type = 'button';
     marker.className = 'falls-marker';
     marker.setAttribute('aria-label', 'ნინოსხევის ჩანჩქერი — ბილიკზე გადიდება');
-    marker.innerHTML = waterfallIcon;
+    const markerTitle = document.createElement('span');
+    markerTitle.className = 'waterfall-name';
+    markerTitle.textContent = 'ნინოსხევის ჩანჩქერი';
+    const model = document.createElement('span');
+    model.className = 'waterfall-model';
+    const fallback = document.createElement('span');
+    fallback.className = 'waterfall-fallback';
+    fallback.setAttribute('aria-hidden', 'true');
+    fallback.innerHTML = waterfallIcon;
+    model.append(fallback);
+    marker.append(markerTitle, model);
     marker.addEventListener('click', focusTrail);
-    new maplibregl.Marker({ element: marker }).setLngLat(region.falls).addTo(map);
-    addLabel(map, 'ნინოსხევის ჩანჩქერი', region.falls, true);
+    new maplibregl.Marker({ element: marker, anchor: 'bottom', offset: [0, 15] })
+      .setLngLat(region.falls).addTo(map);
+    import('./waterfall.js').then(({ mountWaterfall }) => {
+      map.once('remove', mountWaterfall(model, motion));
+    }).catch((error) => console.warn('3D waterfall unavailable', error));
     addLabel(map, 'ლაგოდეხი', region.town);
     document.querySelector('#route-distance').textContent = new Intl.NumberFormat('ka-GE').format(region.trailLengthKm) + ' კმ · ერთი მიმართულებით';
     for (const button of Object.values(controls)) button.disabled = false;

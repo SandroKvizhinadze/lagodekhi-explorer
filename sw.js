@@ -1,8 +1,9 @@
-const name = 'lagodekhi-shell-v1';
+const name = 'lagodekhi-shell-v2';
 const files = [
   './index.html','./style.css','./app.js','./region.json','./manifest.webmanifest',
   './icon.svg','./icon-192.png','./icon-512.png','./vendor/maplibre-gl.js',
   './vendor/maplibre-gl.css','./vendor/georgian.woff2',
+  './waterfall.js','./vendor/three.module.min.js','./vendor/three.core.min.js',
 ];
 const urls = new Set(files.map((path) => new URL(path, self.registration.scope).href));
 self.addEventListener('install', (event) => {

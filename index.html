@@ -10,14 +10,15 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="vendor/maplibre-gl.css">
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=14">
   <script defer src="vendor/maplibre-gl.js"></script>
-  <script defer src="app.js?v=12"></script>
+  <script defer src="app.js?v=14"></script>
 </head>
 <body>
   <main class="explorer">
     <section class="map-stage" aria-label="ლაგოდეხის ინტერაქტიული რუკა">
       <div id="map" class="map"></div>
+      <button type="button" id="fps" aria-pressed="false" aria-label="კადრების სიხშირე" title="კადრების სიხშირე">FPS</button>
       <div class="map-tools" role="group" aria-label="რუკის მართვა">
         <button id="zoom-in" class="map-button" aria-label="გადიდება" title="გადიდება" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>

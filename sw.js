@@ -1,9 +1,9 @@
-const name = 'lagodekhi-shell-v12';
-const files = [
-  './index.html','./style.css?v=12','./app.js?v=12','./region.json','./manifest.webmanifest',
+const name = 'lagodekhi-shell-v14';
+const files = ['./region.js?v=14','./life.js?v=14',
+  './index.html','./style.css?v=14','./app.js?v=14','./region.json','./manifest.webmanifest',
   './icon.svg','./icon-192.png','./icon-512.png','./vendor/maplibre-gl.js',
   './vendor/maplibre-gl.css','./vendor/georgian.woff2',
-  './sound.js?v=12','./forest.js?v=12','./waterfall.js?v=12','./vendor/three.module.min.js','./vendor/three.core.min.js',
+  './sound.js?v=14','./forest.js?v=14','./waterfall.js?v=14','./vendor/three.module.min.js','./vendor/three.core.min.js',
 ];
 const urls = new Set(files.map((path) => new URL(path, self.registration.scope).href));
 self.addEventListener('install', (event) => {
@@ -22,3 +22,4 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
   }
 });
+

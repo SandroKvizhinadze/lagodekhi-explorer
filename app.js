@@ -37,7 +37,7 @@ function canopy(map){
   map.addImage('canopy',c.getImageData(0,0,512,512),{pixelRatio:2});
   map.addLayer({id:'woodland-overview',type:'fill',source:'basemap','source-layer':'landcover',
     filter:['in',['get','class'],['literal',['wood','forest']]],
-    paint:{'fill-pattern':'canopy','fill-opacity':['interpolate',['linear'],['zoom'],8,.68,12.8,.83,14.4,.2,15.7,0]}},'water');
+    paint:{'fill-pattern':'canopy','fill-opacity':['interpolate',['linear'],['zoom'],8,.68,12.8,.83,14.4,.36,16,.14,19,.05]}},'water');
 }
 const controls = {
   increase: document.querySelector('#zoom-in'),
@@ -87,14 +87,13 @@ function mapStyle(region) {
         'hillshade-accent-color': '#1c251d',
       } },
       { id: 'streams', type: 'line', source: 'basemap', 'source-layer': 'waterway', paint: { 'line-color':['interpolate',['linear'],['zoom'],11,'#32bdbd',16,'#21bab8'], 'line-width': ['interpolate',['exponential',1.6],['zoom'],8,1.4,14,2.8,18,19,20,60], 'line-opacity': .78 } },
-      {id:'current',type:'line',source:'basemap','source-layer':'waterway',minzoom:6,paint:{'line-color':'#b7ffef','line-width':['interpolate',['linear'],['zoom'],10,.65,18,2],'line-dasharray':[2,12],'line-opacity':.6}},
       {id:'buildings',type:'fill',source:'basemap','source-layer':'building',minzoom:14,paint:{'fill-color':'#899180','fill-outline-color':'#c3cfb4'}},
       ...[16,4].map(radius=>({id:'beacon'+radius,type:'circle',source:'falls',paint:{'circle-radius':radius,'circle-color':'#64fff0','circle-blur':radius===16?.85:.06,'circle-opacity':['interpolate',['linear'],['zoom'],12,.94,14.8,0]}})),
       { id: 'roads', type: 'line', source: 'basemap', 'source-layer': 'transportation',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': ['match', ['get','class'], ['motorway','trunk','primary'], '#6a715e', ['secondary','tertiary'], '#50584d', '#363f39'],
-          'line-width': ['interpolate', ['linear'], ['zoom'], 8, .65, 12, 1.25, 16, 3.8],
+          'line-width': ['interpolate', ['exponential',1.8], ['zoom'], 8,.65,12,1.25,14,2.4,16,['match',['get','class'],['path','track','pedestrian'],2.2,6.8],19,['match',['get','class'],['path','track','pedestrian'],10,['primary','secondary','trunk'],78,51]],
         },
       },
       { id: 'villages', type: 'symbol', source: 'basemap', 'source-layer': 'place',
@@ -107,7 +106,7 @@ function mapStyle(region) {
         },
         paint: { 'text-color': '#a8b1a5', 'text-halo-color': '#151b17', 'text-halo-width': 1.2 },
       },
-      { id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-color': '#090c0e', 'fill-opacity': .62 } },
+      { id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-color': '#091015', 'fill-opacity': 1 } },
       line('municipality-glow', 'municipality', { 'line-color': '#a8e04d', 'line-width': 9, 'line-blur': 5, 'line-opacity': .4 }),
       line('municipality-outline', 'municipality', { 'line-color': '#a8d650', 'line-width': 1.8 }),
       line('trail-halo', 'trail', { 'line-color': '#141d13', 'line-width': 8 }),
@@ -124,11 +123,15 @@ function addLabel(map, title, coordinates) {
   element.textContent = title;
   const label = new maplibregl.Marker({ element, anchor: 'top', offset: [0, 12] })
     .setLngLat(coordinates).addTo(map);
-  label.getElement().removeAttribute('role');
+  label.getElement().setAttribute('role','button');
+  element.tabIndex=0; element.title='ლაგოდეხის გადიდება';
+  const townZoom=()=>{if(map.getTerrain())map.setTerrain(null);map.easeTo({center:coordinates,zoom:16.8,duration:motion.matches?0:850})};
+  element.onclick=townZoom;
+  element.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')townZoom()};
   label.getElement().removeAttribute('aria-label');
 }
 
-function placeWaterfall(map, coordinates, choose) {
+function placeWaterfall(map, coordinates, choose,area) {
   const origin = maplibregl.MercatorCoordinate.fromLngLat(coordinates);
   const unit = origin.meterInMercatorCoordinateUnits();
   // The water drops from y=2.99 to y=0.32 in the model.
@@ -176,8 +179,8 @@ function placeWaterfall(map, coordinates, choose) {
     const end = map.project(southeast);
     if(event.point.dist(map.project(coordinates))<18 || (event.point.x>=start.x&&event.point.x<=end.x&&event.point.y>=start.y&&event.point.y<=end.y))label.click();
   });
-  import('./waterfall.js?v=12').then(({ mountWaterfall }) => {
-    mountWaterfall(map, origin, unit * metersPerUnit, motion);
+  import('./waterfall.js?v=14').then(({ mountWaterfall }) => {
+    mountWaterfall(map, origin, unit * metersPerUnit, motion,area);
   }).catch((error) => console.warn('3D waterfall unavailable', error));
 }
 
@@ -189,10 +192,16 @@ async function start() {
   const trailBounds = new maplibregl.LngLatBounds(region.falls, region.falls);
   for (const coordinate of region.trail.geometry.coordinates) trailBounds.extend(coordinate);
 
+  const {municipality}=await import('./region.js?v=14');
+  const area=municipality(region);
   const style=mapStyle(region);
+  for(const id of ['basemap','elevation','relief'])style.sources[id].bounds=region.bounds.flat();
+
   for(const layer of style.layers)if(['trail-line','trail-halo','trailhead'].includes(layer.id))layer.layout={...layer.layout,visibility:'none'};
   const map = new maplibregl.Map({
     container: 'map', style, center: bounds.getCenter(), zoom: 10,
+    pixelRatio:Math.min(1.5,devicePixelRatio),maxTileCacheSize:96,
+    transformCameraUpdate:state=>({center:area.constrain(state.center)}),
     maxZoom: 19, maxPitch: 0, dragRotate: false, touchPitch: false, renderWorldCopies: false,
     attributionControl: false,
   });
@@ -219,12 +228,6 @@ async function start() {
     const overview = map.cameraForBounds(bounds, { padding: padding() });
     if (overview) map.setMinZoom(Math.max(0, overview.zoom - .25));
   }
-  function containCenter() {
-    const center = map.getCenter();
-    const lng = Math.max(bounds.getWest() - .05, Math.min(bounds.getEast() + .05, center.lng));
-    const lat = Math.max(bounds.getSouth() - .04, Math.min(bounds.getNorth() + .04, center.lat));
-    if (lng !== center.lng || lat !== center.lat) map.easeTo({ center: [lng, lat], duration: motion.matches ? 0 : 200 });
-  }
   const focusTrail = () => fit(trailBounds);
   fit(bounds, 0);
   const loadTimeout = setTimeout(() => {
@@ -238,7 +241,7 @@ async function start() {
     // Use the DEM at regional scales, then transition to the local miniature.
     function terrain(){
       const zoom=map.getZoom();
-      const amount=Math.round(Math.min(.7,Math.max(0,(12.8-zoom)*.55))*10)/10;
+      const amount=Math.round(Math.min(1,Math.max(0,(13.2-zoom)*.7))*10)/10;
       if((map.getTerrain()?.exaggeration||0)!==amount)map.setTerrain(amount?{source:'relief',exaggeration:amount}:null);
     }
     canopy(map);terrain();map.on('zoomend',terrain);
@@ -251,14 +254,8 @@ async function start() {
     const dismiss=()=>{route(false);card.hidden=true;fit(bounds)};
     cancel.onclick=dismiss;
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!card.hidden)dismiss()});
-    placeWaterfall(map, region.falls, ()=>{card.hidden=false});
-    import('./sound.js?v=12').then(m=>m.soundscape(map,region.falls));
-    let phase=0;
-    setInterval(()=>{
-      if(document.hidden||motion.matches||map.isMoving())return;
-      phase=(phase+1)%14;
-      map.setPaintProperty('current','line-dasharray',phase<=12?[0,phase,2,12-phase]:[1,12,1,0]);
-    },160);
+    placeWaterfall(map, region.falls, ()=>{card.hidden=false},area);
+    import('./sound.js?v=14').then(m=>m.soundscape(map,region.falls));
     addLabel(map, 'ლაგოდეხი', region.town);
     document.querySelector('#route-distance').textContent = new Intl.NumberFormat('ka-GE').format(region.trailLengthKm) + ' კმ · ერთი მიმართულებით';
     for (const button of Object.values(controls)) button.disabled = false;
@@ -266,7 +263,7 @@ async function start() {
     controls.decrease.addEventListener('click', () => map.zoomOut({ duration: duration() }));
     controls.overview.addEventListener('click', dismiss);
     controls.trail.addEventListener('click', ()=>{route(true);focusTrail()});
-    map.on('moveend', containCenter);
+
     map.on('resize', () => {
       if (!map.getContainer().clientWidth || !map.getContainer().clientHeight) return;
       setMinimumZoom();

@@ -1,5 +1,5 @@
-import {activity} from './life.js?v=14';
-import {woodland} from './forest.js?v=14';
+import {activity} from './life.js?v=22';
+import {woodland} from './forest.js?v=22';
 import {
   AmbientLight, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DirectionalLight,
   DoubleSide, Group, HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
@@ -9,11 +9,12 @@ import {
 export function mountWaterfall(map, origin, scale, motion,area) {
   const scene = new Scene();
   const camera = new Camera();
-  const modelMatrix = new Matrix4().makeTranslation(origin.x, origin.y, origin.z)
+  const basis = new Matrix4()
     .scale({ x: scale, y: -scale, z: scale })
-    .multiply(new Matrix4().makeRotationX(.54))
+    .multiply(new Matrix4().makeRotationX(Math.PI/2))
     .multiply(new Matrix4().makeRotationY(-.59))
     .multiply(new Matrix4().makeTranslation(0, -.35, -.86));
+  const modelMatrix=new Matrix4();
   scene.add(new HemisphereLight(0xdaf9ff, 0x343d26, 2.25), new AmbientLight(0xd5edd1, .36));
   const sun = new DirectionalLight(0xffecc7, 2.35);
   sun.position.set(-4, 7, 5);
@@ -41,7 +42,21 @@ export function mountWaterfall(map, origin, scale, motion,area) {
   });
   const foamMaterial = new MeshBasicMaterial({ color: 0xc6fff0 });
 
+  const fixed=new Map(), placement=new Object3D();
+  const matte=new MeshStandardMaterial({flatShading:true,roughness:.88});
   function piece(geometry, material, position, scale, angle = 0) {
+    if(geometry===pine||geometry===cliff||geometry===stone){
+      let batch=fixed.get(geometry);
+      if(!batch){
+        batch=new InstancedMesh(geometry,matte,16);batch.count=0;
+        fixed.set(geometry,batch);island.add(batch);
+      }
+      placement.position.set(...position);placement.scale.set(...scale);
+      placement.rotation.y=angle;placement.updateMatrix();
+      batch.setMatrixAt(batch.count,placement.matrix);
+      batch.setColorAt(batch.count++,material.color);
+      return;
+    }
     const mesh = new Mesh(geometry, material);
     mesh.position.set(...position);
     mesh.scale.set(...scale);
@@ -149,7 +164,7 @@ export function mountWaterfall(map, origin, scale, motion,area) {
   const renderer=new WebGLRenderer({canvas,alpha:true,antialias:false,powerPreference:'high-performance'});
   renderer.autoClear=false;
   const caps=[.65,.82,1,1.25,1.5],density=[.48,.6,.75,.88,1];
-  let tier=3,matrix=null,frame=0,frames=0,started=0,last=0,fast=0;
+  let tier=3,matrix=null,frame=0,frames=0,started=0,fast=0;
   const counter=document.querySelector('#fps');
   let show=localStorage.getItem('fps')==='1';
   function display(rate){
@@ -166,12 +181,12 @@ export function mountWaterfall(map, origin, scale, motion,area) {
   }
   function sample(now){
     if(!started){started=now;frames=0}
-    last=now;
+
     if(now-started>=1000){
       const rate=Math.round(frames*1000/(now-started));
       display(rate);frames=0;started=now;
       fast=rate>54?fast+1:0;
-      if(rate<43&&tier>0){tier--;resize()}
+      if(rate<43&&rate>2&&tier>0){tier--;resize()}
       else if(fast>=6&&tier<4){fast=0;tier++;resize()}
     }
     frames++;
@@ -186,9 +201,12 @@ export function mountWaterfall(map, origin, scale, motion,area) {
     forest.render(renderer,matrix,q);
     life.render(renderer,matrix,seconds,q);
     const z=map.getZoom();
-    if(z>=12){
-      const pos=map.project(origin.toLngLat()),margin=scale*512*2**z*4;
+    if(z>=8){
+      const pos=map.project(origin.toLngLat()),margin=scale*512*2**z*4*area.fallScale();
       if(pos.x>=-margin&&pos.x<canvas.clientWidth+margin&&pos.y>=-margin&&pos.y<canvas.clientHeight+margin){
+        const h=area.elevation(0,0)*origin.meterInMercatorCoordinateUnits();
+        const factor=area.fallScale();
+        modelMatrix.makeTranslation(origin.x,origin.y,h).scale({x:factor,y:factor,z:factor}).multiply(basis);
         camera.projectionMatrix.fromArray(matrix).multiply(modelMatrix);
         camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
         animateWater(seconds);renderer.clearDepth();renderer.render(scene,camera);
@@ -214,7 +232,7 @@ export function mountWaterfall(map, origin, scale, motion,area) {
       cancelAnimationFrame(frame);map.off('resize',resize);
       document.removeEventListener('visibilitychange',resume);
       motion.removeEventListener('change',resume);
-      scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});
+      scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose()});
       life.dispose();forest.dispose();renderer.dispose();canvas.remove();
     }
   });

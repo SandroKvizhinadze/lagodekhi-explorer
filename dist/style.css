@@ -154,3 +154,17 @@ h1 { font-size: clamp(2rem, 3.1vw, 3rem); line-height: 1.15; letter-spacing: -.0
 #audio[aria-pressed=true]{color:#bac4be}
 #audio[aria-pressed=true] .waves,#audio:not([aria-pressed=true]) .mute{display:none}
 @media(max-height:420px){.map-button{height:36px;width:36px}}
+
+[hidden]{display:none!important}
+.explorer{display:block;position:relative}
+.map-stage{position:absolute;inset:0}
+.info{display:contents}
+.map-heading,.legend{display:none}
+.brand{position:absolute;top:max(14px,env(safe-area-inset-top));left:12px;z-index:3;border:1px solid #96d75e66;background:#101d1cef;padding:6px 13px 6px 7px;border-radius:24px;box-shadow:0 5px 18px #0004;pointer-events:none}
+.brand-icon{border-radius:50%}
+.trail-card{position:absolute;z-index:4;bottom:max(31px,calc(env(safe-area-inset-bottom) + 24px));left:50%;right:auto;transform:translateX(-50%);width:min(360px,94vw);background:#14211ff5;border:1px solid #83a89466;box-shadow:0 10px 30px #0008;grid-template-columns:43px 1fr;gap:10px}
+.choices{grid-column:1/-1;display:flex;gap:8px}
+.choices .focus-button{flex:1;min-height:40px;font-size:.84rem}
+#cancel{background:#253634;color:#eef9f3;border-color:#77958b66}
+#cancel:hover{background:#354b46}
+@media(max-height:480px){.trail-card{left:10px;transform:none;width:min(285px,47vw);padding:8px;bottom:25px}.trail-icon{display:none}.trail-details{grid-column:1/-1}}

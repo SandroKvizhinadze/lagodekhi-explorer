@@ -30,9 +30,9 @@ export function woodland(map,origin,motion){
     scene.add(mesh);groups.push({mesh,lod,flat});
     return mesh;
   }
-  const shadow=batch(new PlaneGeometry(),7200,12.8,0,true);
-  const pine=batch(new ConeGeometry(1,1,7),12500,13,.035);
-  const crown=batch(new IcosahedronGeometry(1,0),6500,13,.022);
+  const shadow=batch(new PlaneGeometry(),7200,5,0,true);
+  const pine=batch(new ConeGeometry(1,1,7),19000,5,.035);
+  const crown=batch(new IcosahedronGeometry(1,0),13000,5,.022);
   const rocks=batch(new IcosahedronGeometry(1,0),4000,14.8);
   const turf=batch(new PlaneGeometry(),6800,16.2,0,true);
   turf.renderOrder=-2;
@@ -50,7 +50,7 @@ export function woodland(map,origin,motion){
   };
   function rebuild(){
     const z=map.getZoom();
-    if(z<12.8)return;
+    
     const px=512*2**z*unit,center=map.project(origin.toLngLat());
     const W=map.getContainer().clientWidth,H=map.getContainer().clientHeight;
     const ratio=Math.min(1,1/px);
@@ -75,7 +75,7 @@ export function woodland(map,origin,motion){
     const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
     for(const {mesh} of groups)mesh.count=0;
     function scatter(step,trees){
-      const stride=2**Math.max(0,Math.ceil(Math.log2((trees?10:9)/(px*step))));
+      const stride=2**Math.max(0,Math.ceil(Math.log2((trees?(z<13?14:10):9)/(px*step))));
       const grid=step*stride;
       for(let i=Math.floor(-center.x/grid);i<=(W-center.x)/grid+1;i++)
       for(let j=Math.floor(-center.y/grid);j<=(H-center.y)/grid+1;j++){
@@ -96,7 +96,7 @@ export function woodland(map,origin,motion){
         const size=rnd(),b=rnd()*6.28;
         if(trees){
           if(size<.14)continue;
-          const h=6+size*12,r=h*(.18+rnd()*.1);
+          const h=(6+size*12)*Math.max(1,.79/px),r=h*(.18+rnd()*.1);
           put(shadow,x+r*.45,y+r*.15,.1,r*4,r*2.9,1,0x041c20,0,.37);
           if(rnd()<.64){
             const t=rnd();
@@ -127,14 +127,15 @@ export function woodland(map,origin,motion){
     }
     map.triggerRepaint();
   }
-  let timer;
+  let timer,settle;
+  function settled(){clearTimeout(settle);settle=setTimeout(queue,420)}
   function queue(){if(!timer)timer=setTimeout(()=>{timer=null;rebuild()},155)}
-  map.on('move',queue);map.on('moveend',queue);map.on('resize',queue);
-  function data(e){if(e.sourceId==='basemap'&&e.sourceDataType==='content')queue()}
+  map.on('move',queue);map.on('moveend',settled);map.on('moveend',queue);map.on('resize',queue);
+  function data(e){if(e.sourceId==='basemap'&&(e.sourceDataType==='content'||e.isSourceLoaded||e.tile))queue()}
   map.on('sourcedata',data);queue();
   return {
     render(renderer,matrix){
-      if(map.getZoom()<12.8)return;
+      
       clock.value=motion.matches?0:performance.now()*.0016;
       camera.projectionMatrix.fromArray(matrix).multiply(world);
       for(const {mesh,lod,flat} of groups){
@@ -143,6 +144,6 @@ export function woodland(map,origin,motion){
       }
       renderer.render(scene,camera);
     },
-    dispose(){clearTimeout(timer);map.off('move',queue);map.off('moveend',queue);map.off('resize',queue);map.off('sourcedata',data);soft.dispose();for(const {mesh} of groups){mesh.dispose();mesh.geometry.dispose();mesh.material.dispose()}}
+    dispose(){clearTimeout(settle);clearTimeout(timer);map.off('moveend',settled);map.off('move',queue);map.off('moveend',queue);map.off('resize',queue);map.off('sourcedata',data);soft.dispose();for(const {mesh} of groups){mesh.dispose();mesh.geometry.dispose();mesh.material.dispose()}}
   }
 }

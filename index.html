@@ -10,9 +10,9 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="vendor/maplibre-gl.css">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=12">
   <script defer src="vendor/maplibre-gl.js"></script>
-  <script defer src="app.js?v=10"></script>
+  <script defer src="app.js?v=12"></script>
 </head>
 <body>
   <main class="explorer">
@@ -46,7 +46,7 @@
         <h1>ლაგოდეხი</h1>
         <p>მუნიციპალიტეტის სალაშქრო რუკა</p>
       </div>
-      <section class="trail-card" aria-labelledby="trail-title">
+      <section hidden class="trail-card" aria-labelledby="trail-title">
         <div class="trail-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M7 4v11m5-13v12m5-9v10M4 18c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2M4 22c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2"/></svg>
         </div>
@@ -54,11 +54,11 @@
           <h2 id="trail-title">ნინოსხევის ჩანჩქერი</h2>
           <p id="route-distance">სალაშქრო ბილიკი</p>
         </div>
-        <button id="focus-trail" class="focus-button" type="button" disabled>ბილიკზე გადიდება</button>
+        <div class="choices"><button id="focus-trail" class="focus-button" type="button" disabled>წავიდეთ</button><button type="button" id="cancel" class="focus-button">ახლა არა</button></div>
       </section>
       <div class="legend" aria-label="რუკის აღნიშვნები">
         <span><i class="legend-boundary"></i> მუნიციპალიტეტის საზღვარი</span>
-        <span><i class="legend-trail"></i> სალაშქრო ბილიკი</span>
+        <span hidden><i class="legend-trail"></i> სალაშქრო ბილიკი</span>
       </div>
     </aside>
   </main>

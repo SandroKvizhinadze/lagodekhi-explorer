@@ -1,3 +1,44 @@
+function canopy(map){
+  // A seamless atlas of tiny crowns clipped by vector forest boundaries.
+  const tile=document.createElement('canvas');
+  tile.width=tile.height=512;
+  const c=tile.getContext('2d');
+  let seed=3942;
+  const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+  const trees=Array.from({length:1540},()=>{
+    const x=random()*512,y=random()*512;
+    const patch=Math.sin(x*Math.PI/64)+Math.cos(y*Math.PI/128)+Math.sin((x+y)*Math.PI/128);
+    return {x,y,r:5+random()*7,pine:random()<.58,hue:Math.floor(151-patch*6+random()*13),l:19+random()*12+patch*2};
+  }).sort((a,b)=>a.y-b.y);
+  for(const dy of [-512,0,512])for(const tree of trees)for(const dx of [-512,0,512]){
+    const {x,y,r,pine,hue,l}=tree;
+    if(x+dx < -20||x+dx>532||y+dy < -20||y+dy>532)continue;
+    c.save();c.translate(x+dx,y+dy);c.scale(r,r);
+    const color=d=>'hsl('+hue+',45%,'+(l+d)+'%)';
+    function poly(points,fill){
+      c.fillStyle=fill;c.beginPath();
+      for(const [u,v] of points)c.lineTo(u,v);
+      c.closePath();c.fill();
+    }
+    c.fillStyle='#041f20aa';c.beginPath();c.ellipse(.34,.49,1,.57,.3,0,Math.PI*2);c.fill();
+    if(pine){
+      for(const i of [0,1]){
+        const w=.86-i*.23,h=.58-i*.5;
+        poly([[-w,h],[0,h-1.42],[w,h],[0,h+.16]],color(-6+i*4));
+        poly([[-w,h],[0,h-1.42],[-.12,h+.1]],color(5+i*5));
+      }
+    }else{
+      poly([[-1,0],[-.5,-.8],[.32,-1],[1,-.3],[.72,.58],[0,.9],[-.84,.57]],color(-5));
+      poly([[-1,0],[-.5,-.8],[.32,-1],[.44,-.14],[-.36,.42]],color(5));
+      poly([[-.5,-.8],[.32,-1],[-.26,-.14]],color(12));
+    }
+    c.restore();
+  }
+  map.addImage('canopy',c.getImageData(0,0,512,512),{pixelRatio:2});
+  map.addLayer({id:'woodland-overview',type:'fill',source:'basemap','source-layer':'landcover',
+    filter:['in',['get','class'],['literal',['wood','forest']]],
+    paint:{'fill-pattern':'canopy','fill-opacity':['interpolate',['linear'],['zoom'],8,.68,12.8,.83,14.4,.2,15.7,0]}},'water');
+}
 const controls = {
   increase: document.querySelector('#zoom-in'),
   decrease: document.querySelector('#zoom-out'),
@@ -37,16 +78,16 @@ function mapStyle(region) {
     },
     layers: [
       { id: 'background', type: 'background', paint: { 'background-color': '#141819' } },
-      { id: 'landcover', type: 'fill', source: 'basemap', 'source-layer': 'landcover', paint: { 'fill-color':['interpolate',['linear'],['zoom'],11,'#242c25',16,['match',['get','class'],'wood','#39654a','grass','#71834c','rock','#686553','#496949']], 'fill-opacity': .82 } },
+      { id: 'landcover', type: 'fill', source: 'basemap', 'source-layer': 'landcover', paint: { 'fill-color':['interpolate',['linear'],['zoom'],11,['match',['get','class'],['wood','forest'],'#18513f','#242c25'],16,['match',['get','class'],'wood','#39654a','grass','#71834c','rock','#686553','#496949']], 'fill-opacity': .82 } },
       { id: 'landuse', type: 'fill', source: 'basemap', 'source-layer': 'landuse', paint: { 'fill-color': '#30342d', 'fill-opacity': .36 } },
-      { id: 'water', type: 'fill', source: 'basemap', 'source-layer': 'water', paint: { 'fill-color': '#1b383b' } },
+      { id: 'water', type: 'fill', source: 'basemap', 'source-layer': 'water', paint: { 'fill-color': '#197979' } },
       { id: 'hillshade', type: 'hillshade', source: 'elevation', paint: {
         'hillshade-illumination-direction': 300, 'hillshade-exaggeration': ['interpolate',['linear'],['zoom'],10,.3,15,.8],
         'hillshade-shadow-color': '#080d0e', 'hillshade-highlight-color': '#778370',
         'hillshade-accent-color': '#1c251d',
       } },
-      { id: 'streams', type: 'line', source: 'basemap', 'source-layer': 'waterway', paint: { 'line-color':['interpolate',['linear'],['zoom'],11,'#41676b',16,'#21bab8'], 'line-width': ['interpolate',['exponential',1.6],['zoom'],9,.6,14,2.5,18,19,20,60], 'line-opacity': .78 } },
-      {id:'current',type:'line',source:'basemap','source-layer':'waterway',minzoom:13,paint:{'line-color':'#b7ffef','line-width':['interpolate',['linear'],['zoom'],13,.6,18,2],'line-dasharray':[2,12],'line-opacity':.6}},
+      { id: 'streams', type: 'line', source: 'basemap', 'source-layer': 'waterway', paint: { 'line-color':['interpolate',['linear'],['zoom'],11,'#32bdbd',16,'#21bab8'], 'line-width': ['interpolate',['exponential',1.6],['zoom'],8,1.4,14,2.8,18,19,20,60], 'line-opacity': .78 } },
+      {id:'current',type:'line',source:'basemap','source-layer':'waterway',minzoom:6,paint:{'line-color':'#b7ffef','line-width':['interpolate',['linear'],['zoom'],10,.65,18,2],'line-dasharray':[2,12],'line-opacity':.6}},
       {id:'buildings',type:'fill',source:'basemap','source-layer':'building',minzoom:14,paint:{'fill-color':'#899180','fill-outline-color':'#c3cfb4'}},
       ...[16,4].map(radius=>({id:'beacon'+radius,type:'circle',source:'falls',paint:{'circle-radius':radius,'circle-color':'#64fff0','circle-blur':radius===16?.85:.06,'circle-opacity':['interpolate',['linear'],['zoom'],12,.94,14.8,0]}})),
       { id: 'roads', type: 'line', source: 'basemap', 'source-layer': 'transportation',
@@ -87,7 +128,7 @@ function addLabel(map, title, coordinates) {
   label.getElement().removeAttribute('aria-label');
 }
 
-function placeWaterfall(map, coordinates, focusTrail) {
+function placeWaterfall(map, coordinates, choose) {
   const origin = maplibregl.MercatorCoordinate.fromLngLat(coordinates);
   const unit = origin.meterInMercatorCoordinateUnits();
   // The water drops from y=2.99 to y=0.32 in the model.
@@ -117,28 +158,25 @@ function placeWaterfall(map, coordinates, focusTrail) {
   map.on('move', project);
   map.on('resize', project);map.on('terrain',project);map.on('idle',project);
   label.addEventListener('click', () => {
-    if (map.getZoom() >= 16) {
-      focusTrail();
-      return;
-    }
+    choose();
+    if (map.getZoom() >= 16)return;
     const height = stage.clientHeight;
     const card = document.querySelector('.trail-card');
     const compact = getComputedStyle(card).position === 'absolute';
-    const bottom = compact ? card.getBoundingClientRect().top - stage.getBoundingClientRect().top : height;
-    const available = bottom - (compact ? 65 : 0);
+    const bottom = compact && stage.clientHeight>480 ? card.getBoundingClientRect().top - stage.getBoundingClientRect().top : height;
+    const available = Math.max(100,bottom - (compact ? 65 : 0));
     const offset = bottom - available * .28 - height / 2;
     const zoom = Math.min(17.5,Math.log2(stage.clientWidth*.8/(512*unit*90)), Math.log2(available * .53 / (512 * unit * 112)));
     if(map.getTerrain())map.setTerrain(null);
-    map.easeTo({ center: coordinates, offset: [0, offset], zoom,
+    map.easeTo({ center: coordinates, offset: [height<=480?stage.clientWidth*.17:0, offset], zoom,
       duration: motion.matches ? 0 : 950 });
   });
   map.on('click', (event) => {
     const start = map.project(northwest);
     const end = map.project(southeast);
-    if (event.point.x >= start.x && event.point.x <= end.x &&
-        event.point.y >= start.y && event.point.y <= end.y) focusTrail();
+    if(event.point.dist(map.project(coordinates))<18 || (event.point.x>=start.x&&event.point.x<=end.x&&event.point.y>=start.y&&event.point.y<=end.y))label.click();
   });
-  import('./waterfall.js?v=10').then(({ mountWaterfall }) => {
+  import('./waterfall.js?v=12').then(({ mountWaterfall }) => {
     mountWaterfall(map, origin, unit * metersPerUnit, motion);
   }).catch((error) => console.warn('3D waterfall unavailable', error));
 }
@@ -151,8 +189,10 @@ async function start() {
   const trailBounds = new maplibregl.LngLatBounds(region.falls, region.falls);
   for (const coordinate of region.trail.geometry.coordinates) trailBounds.extend(coordinate);
 
+  const style=mapStyle(region);
+  for(const layer of style.layers)if(['trail-line','trail-halo','trailhead'].includes(layer.id))layer.layout={...layer.layout,visibility:'none'};
   const map = new maplibregl.Map({
-    container: 'map', style: mapStyle(region), center: bounds.getCenter(), zoom: 10,
+    container: 'map', style, center: bounds.getCenter(), zoom: 10,
     maxZoom: 19, maxPitch: 0, dragRotate: false, touchPitch: false, renderWorldCopies: false,
     attributionControl: false,
   });
@@ -171,6 +211,7 @@ async function start() {
   function fit(nextBounds, ms = duration()) {
     selection = nextBounds;
     const insets = padding();
+    if(selection===trailBounds && innerHeight>480)insets.bottom=Math.max(175,insets.bottom);
     if (selection === trailBounds) insets.top = Math.max(insets.top, 80);
     map.fitBounds(selection, { padding: insets, duration: ms, maxZoom: 14 });
   }
@@ -200,12 +241,21 @@ async function start() {
       const amount=Math.round(Math.min(.7,Math.max(0,(12.8-zoom)*.55))*10)/10;
       if((map.getTerrain()?.exaggeration||0)!==amount)map.setTerrain(amount?{source:'relief',exaggeration:amount}:null);
     }
-    terrain();map.on('zoomend',terrain);
-    placeWaterfall(map, region.falls, focusTrail);
-    import('./sound.js?v=10').then(m=>m.soundscape(map,region.falls));
+    canopy(map);terrain();map.on('zoomend',terrain);
+    const card=document.querySelector('.trail-card'),cancel=document.querySelector('#cancel');
+    const route=visible=>{
+      for(const id of ['trail-line','trail-halo','trailhead'])map.setLayoutProperty(id,'visibility',visible?'visible':'none');
+      controls.trail.textContent=visible?'ბილიკის ნახვა':'წავიდეთ';
+      cancel.textContent=visible?'ბილიკის დამალვა':'ახლა არა';
+    };
+    const dismiss=()=>{route(false);card.hidden=true;fit(bounds)};
+    cancel.onclick=dismiss;
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!card.hidden)dismiss()});
+    placeWaterfall(map, region.falls, ()=>{card.hidden=false});
+    import('./sound.js?v=12').then(m=>m.soundscape(map,region.falls));
     let phase=0;
     setInterval(()=>{
-      if(document.hidden||motion.matches||map.getZoom()<13)return;
+      if(document.hidden||motion.matches||map.isMoving())return;
       phase=(phase+1)%14;
       map.setPaintProperty('current','line-dasharray',phase<=12?[0,phase,2,12-phase]:[1,12,1,0]);
     },160);
@@ -214,8 +264,8 @@ async function start() {
     for (const button of Object.values(controls)) button.disabled = false;
     controls.increase.addEventListener('click', () => map.zoomIn({ duration: duration() }));
     controls.decrease.addEventListener('click', () => map.zoomOut({ duration: duration() }));
-    controls.overview.addEventListener('click', () => fit(bounds));
-    controls.trail.addEventListener('click', focusTrail);
+    controls.overview.addEventListener('click', dismiss);
+    controls.trail.addEventListener('click', ()=>{route(true);focusTrail()});
     map.on('moveend', containCenter);
     map.on('resize', () => {
       if (!map.getContainer().clientWidth || !map.getContainer().clientHeight) return;

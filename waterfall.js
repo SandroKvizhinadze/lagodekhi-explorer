@@ -1,4 +1,4 @@
-import {woodland} from './forest.js?v=10';
+import {woodland} from './forest.js?v=12';
 import {
   AmbientLight, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DirectionalLight,
   DoubleSide, Group, HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
@@ -147,11 +147,11 @@ export function mountWaterfall(map, origin, scale, motion) {
   function schedule() {
     clearInterval(timer);
     if (inView && !motion.matches && !document.hidden) {
-      timer = setInterval(() => map.triggerRepaint(), 1000 / 30);
+      timer = setInterval(() => map.triggerRepaint(), 1000 / (map.getZoom()<13?10:30));
     }
   }
   function updateVisibility() {
-    const visible = map.getZoom()>=13 || (map.getBounds().contains(location)&&map.getZoom()>=12);
+    const visible = map.getZoom()>=6;
     if (visible !== inView) {
       inView = visible;
       schedule();
@@ -164,7 +164,7 @@ export function mountWaterfall(map, origin, scale, motion) {
     onAdd(map, gl) {
       renderer = new WebGLRenderer({ canvas: map.getCanvas(), context: gl });
       renderer.autoClear = false;
-      map.on('move', updateVisibility);
+      map.on('move', updateVisibility);map.on('zoomend',schedule);
       document.addEventListener('visibilitychange', schedule);
       motion.addEventListener('change', schedule);
       updateVisibility();
@@ -178,7 +178,7 @@ export function mountWaterfall(map, origin, scale, motion) {
     },
     onRemove() {
       clearInterval(timer);
-      map.off('move', updateVisibility);
+      map.off('move', updateVisibility);map.off('zoomend',schedule);
       document.removeEventListener('visibilitychange', schedule);
       motion.removeEventListener('change', schedule);
       scene.traverse((object) => {

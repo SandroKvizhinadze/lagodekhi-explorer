@@ -25,9 +25,9 @@ export function activity(map,origin,area){
     gl_FragColor=vec4(.74,1.,.96,wave*.78*(1.-abs(v.y*2.-1.)));
    }`
  }));
- function put(mesh,x,y,z,w,h,d,angle,color){
+ function put(mesh,x,y,z,w,h,d,angle,color,base=area.elevation(x,y)){
    if(mesh.count>=mesh.instanceMatrix.count)return;
-   obj.position.set(x,y,z+area.elevation(x,y));obj.scale.set(w,h,d);obj.rotation.set(0,mesh===flow?-Math.atan2(area.elevation(x+Math.cos(angle)*w/2,y+Math.sin(angle)*w/2)-area.elevation(x-Math.cos(angle)*w/2,y-Math.sin(angle)*w/2),w):0,angle,"ZYX");obj.updateMatrix();
+   obj.position.set(x,y,z+base);obj.scale.set(w,h,d);obj.rotation.set(0,mesh===flow?-Math.atan2(area.elevation(x+Math.cos(angle)*w/2,y+Math.sin(angle)*w/2)-area.elevation(x-Math.cos(angle)*w/2,y-Math.sin(angle)*w/2),w):0,angle,"ZYX");obj.updateMatrix();
    mesh.setMatrixAt(mesh.count,obj.matrix);
    if(color!==null)mesh.setColorAt(mesh.count,tint.set(color));
    mesh.count++;
@@ -67,12 +67,10 @@ export function activity(map,origin,area){
    const x=(c*(l+r)-s*(b+t))/2,y=(s*(l+r)+c*(b+t))/2,w=(r-l)*.88,h=(b-t)*.88;
    if(!visible(x,y,30)||w<3||h<3||w>90||h>90||!allowed(x,y))return;
    const roof=roofs[Math.abs(Math.round(x+y))%roofs.length];
-   const level=512*2**zoom*unit;
-   const scale=Math.min(12,Math.max(1,3.5/(Math.max(w,h)*level)));
-   const W=w*scale,H=h*scale,height=Math.min(16,4.5+Math.sqrt(w*h)*.15)*scale;
-   put(homes,x,y,height*.42,W,H,height*1.16,angle,0xb7af92);
-   put(homes,x,y,height,W*1.06,H*1.05,height*.22,angle,roof);
-   put(homes,x-s*H*.21,y+c*H*.21,height*1.08,W*1.04,H*.55,height*.14,angle,tint.set(roof).multiplyScalar(.65).getHex());
+   const W=w,H=h,height=Math.min(16,4.5+Math.sqrt(w*h)*.15),base=area.elevation(x,y);
+   put(homes,x,y,height*.42,W,H,height*1.16,angle,0xb7af92,base);
+   put(homes,x,y,height,W*1.06,H*1.05,height*.22,angle,roof,base);
+   put(homes,x-s*H*.21,y+c*H*.21,height*1.08,W*1.04,H*.55,height*.14,angle,tint.set(roof).multiplyScalar(.65).getHex(),base);
  }
  function path(coords,kind,footway=false){
    if(coords.length<2)return;
@@ -89,7 +87,7 @@ export function activity(map,origin,area){
      const [a,b]=local(coords[i]),dx=a-x,dy=b-y,len=Math.hypot(dx,dy);
      if(len>.05&&Math.max(x,a)>=view[0]-30&&Math.min(x,a)<=view[2]+30&&Math.max(y,b)>=view[1]-30&&Math.min(y,b)<=view[3]+30&&allowed((x+a)/2,(y+b)/2)){
        const angle=Math.atan2(dy,dx);
-       if(kind==='river'&&allowed(x,y)&&allowed(a,b))put(flow,(x+a)/2,(y+b)/2,1.35,len,Math.max(1.35,1.3/(512*2**zoom*unit)),1+sum%period.value*.0001,angle,null);
+       if(kind==='river'&&allowed(x,y)&&allowed(a,b))put(flow,(x+a)/2,(y+b)/2,1.35,len,1.35,1+sum%period.value*.0001,angle,null);
        else if(kind!=='river')segments.push({x,y,dx:dx/len,dy:dy/len,angle,start:sum});
        sum+=len;
      }else if(kind!=='river')flush();
@@ -99,7 +97,7 @@ export function activity(map,origin,area){
  }
  function rebuild(){
    zoom=map.getZoom();tracks=[];homes.count=flow.count=0;
-   period.value=Math.max(23,18/(512*2**zoom*unit));
+
    const b=map.getBounds();view=[...local(b.getNorthWest()),...local(b.getSouthEast())];
    if(zoom>=10.5)path(area.trail,'walk',true);
    const layers=zoom<10.5?['streams']:['roads','buildings','streams','landuse'];
@@ -134,7 +132,7 @@ export function activity(map,origin,area){
      if(!points.length)continue;
      let lx=Infinity,ly=Infinity,hx=-Infinity,hy=-Infinity;
      for(const [x,y] of points){lx=Math.min(lx,x);ly=Math.min(ly,y);hx=Math.max(hx,x);hy=Math.max(hy,y)}
-     const step=Math.max(50,9/(512*2**zoom*unit));
+     const step=50;
      for(let x=Math.ceil(Math.max(lx,view[0])/step)*step;x<Math.min(hx,view[2]);x+=step)
      for(let y=Math.ceil(Math.max(ly,view[1])/step)*step;y<Math.min(hy,view[3]);y+=step){
        let hit=false;
@@ -155,9 +153,9 @@ export function activity(map,origin,area){
  function queue(){if(!timer)timer=setTimeout(()=>{timer=null;if(!map.isMoving()){rebuild();map.triggerRepaint()}},180)}
  function onData(e){if(e.sourceId==='basemap'&&e.isSourceLoaded)queue()}
  map.on('groundready',queue);map.on('moveend',queue);map.on('sourcedata',onData);queue();
- function animate(time,z,quality){
+ function animate(time,quality){
    body.count=heads.count=0;
-   const pixels=512*2**z*unit;
+
    let cars=0,walkers=0;
    for(const {kind,segments,sum,seed,footway} of tracks){
      if(cars>=55*quality&&walkers>=60*quality)break;
@@ -165,25 +163,26 @@ export function activity(map,origin,area){
      if(car?cars>=55*quality:walkers>=60*quality)continue;
      const count=Math.min(8,1+Math.floor(sum/(car?180:130)));
      for(let k=0;k<count;k++){
-       const dist=((time*Math.max(1,Math.min(45,.94/pixels))*(car?6+seed*4:1.35+seed*.5)/sum+seed+k/count)%1)*sum;
+       const dist=((time*(car?6+seed*4:1.35+seed*.5)/sum+seed+k/count)%1)*sum;
        let i=0,j=segments.length;
        while(i+1<j){const mid=(i+j)>>1;if(segments[mid].start<=dist)i=mid;else j=mid}
        const {x,y,dx,dy,start,angle}=segments[i],d=dist-start;
        const offset=car?.85:footway?0:3.65;
        const X=x+dx*d-dy*offset,Y=y+dy*d+dx*offset;
        if(!visible(X,Y)||!allowed(X,Y))continue;
-       const scale=Math.min(92,Math.max(car?1:1.4,(car?1.95:3.4)/pixels))*Math.min(1,dist/4,(sum-dist)/4);
        const paint=vehicles[(Math.floor(seed*5)+k)%5];
-       function part(u,v,h,w,b,col){put(body,X+scale*(u*dx-v*dy),Y+scale*(u*dy+v*dx),h*scale*.34,w*scale,b*scale,.43*scale,angle,col)}
+       // One terrain sample per rigid model. All offsets and dimensions are meters.
+       const base=area.elevation(X,Y);
+       function part(u,v,h,w,b,col){put(body,X+u*dx-v*dy,Y+u*dy+v*dx,h*(car?.34:.38),w,b,car?.43:.55,angle,col,base)}
        if(car){
-         cars++;part(0,.28,1,4.8,2.5,0x142023);part(0,0,2,4.6,2.2,paint);
-         part(-.12,0,3,2.75,1.95,0x163241);part(-.28,0,4,1.65,1.88,paint);
+         cars++;part(0,0,1,4.55,1.84,0x142023);part(0,0,2,4.6,1.9,paint);
+         part(-.12,0,3,2.75,1.7,0x163241);part(-.28,0,4,1.65,1.6,paint);
          part(2,0,3,.35,1.57,0xfff2c0);
        }else{
          walkers++;const stride=Math.sin(time*8+seed*50)*.36;
-         part(stride,-.25,1,.55,.32,0x172532);part(-stride,.25,1,.55,.32,0x172532);
-         part(0,0,2,.65,1.04,paint);part(-.39,0,3,.36,.74,0x583931);
-         put(heads,X+dx*.21*scale,Y+dy*.21*scale,1.6*scale,.39*scale,.39*scale,.38*scale,0,footway?0xffcf50:0xffc796);
+         part(stride,-.13,1,.34,.18,0x172532);part(-stride,.13,1,.34,.18,0x172532);
+         part(0,0,2,.4,.52,paint);part(-.21,0,3,.28,.46,0x583931);
+         put(heads,X+dx*.12,Y+dy*.12,1.59,.19,.19,.19,0,footway?0xffcf50:0xffc796,base);
        }
      }
    }
@@ -192,7 +191,7 @@ export function activity(map,origin,area){
  return {render(renderer,matrix,time,q){
    const z=map.getZoom();if(!view||Math.abs(z-zoom)>1.4)return;
    tick.value=time;homes.visible=body.visible=heads.visible=z>=10.5;
-   if(body.visible)animate(time,z,q);
+   if(body.visible)animate(time,q);
    camera.projectionMatrix.fromArray(matrix).multiply(world);
    renderer.render(scene,camera);
  },dispose(){clearTimeout(timer);map.off('groundready',queue);map.off('moveend',queue);map.off('sourcedata',onData);for(const m of meshes){m.geometry.dispose();m.material.dispose();m.dispose()}}};

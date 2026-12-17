@@ -29,7 +29,7 @@ export function municipality(region){
     }
     return point;
   }
-  return {inside,constrain,trail:region.trail.geometry.coordinates};
+  return {ring,inside,constrain,trail:region.trail.geometry.coordinates};
 }
 
 export function terrainCache(map,origin,area){

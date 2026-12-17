@@ -47,7 +47,6 @@ function mapStyle(region) {
         'hillshade-accent-color': '#1c251d',
       } },
       { id: 'streams', type: 'line', source: 'basemap', 'source-layer': 'waterway', paint: { 'line-color':['interpolate',['linear'],['zoom'],11,'#32bdbd',16,'#21bab8'], 'line-width': ['interpolate',['exponential',1.6],['zoom'],8,1.4,14,2.8,18,19,20,60], 'line-opacity': .78 } },
-      {id:'buildings',type:'fill',source:'basemap','source-layer':'building',minzoom:10.5,paint:{'fill-color':'#899180','fill-outline-color':'#c3cfb4'}},
       ...[16,4].map(radius=>({id:'beacon'+radius,type:'circle',source:'falls',paint:{'circle-radius':radius,'circle-color':'#64fff0','circle-blur':radius===16?.85:.06,'circle-opacity':['interpolate',['linear'],['zoom'],12,.94,14.8,0]}})),
       { id: 'roads', type: 'line', source: 'basemap', 'source-layer': 'transportation',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -149,7 +148,7 @@ function placeWaterfall(map, coordinates, choose,area) {
     if(x>=Math.min(hit.left,hit.x-18)&&x<=Math.max(hit.right,hit.x+18)&&
        y>=Math.min(hit.top,hit.y-18)&&y<=Math.max(hit.bottom,hit.y+18))label.click();
   });
-  import('./waterfall.js?v=25').then(({ mountWaterfall }) => {
+  import('./waterfall.js?v=27').then(({ mountWaterfall }) => {
     mountWaterfall(map,origin,motion,area);
   }).catch((error) => console.warn('3D waterfall unavailable', error));
 }
@@ -163,8 +162,9 @@ async function start() {
   const trailBounds = new maplibregl.LngLatBounds(region.falls, region.falls);
   for (const coordinate of region.trail.geometry.coordinates) trailBounds.extend(coordinate);
 
-  const {municipality,terrainCache}=await import('./region.js?v=25');
+  const {municipality,terrainCache}=await import('./region.js?v=27');
   const area=municipality(region);
+  area.exaggeration=terrainExaggeration;
   const style=mapStyle(region);
   for(const id of ['basemap','elevation','relief'])style.sources[id].bounds=region.bounds.flat();
 
@@ -232,7 +232,7 @@ async function start() {
     cancel.onclick=dismiss;
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!card.hidden)dismiss()});
     placeWaterfall(map, region.falls, ()=>{card.hidden=false},area);
-    import('./sound.js?v=25').then(m=>m.soundscape(map,region.falls));
+    import('./sound.js?v=27').then(m=>m.soundscape(map,region.falls));
     addLabel(map, 'ლაგოდეხი', region.town);
     document.querySelector('#route-distance').textContent = new Intl.NumberFormat('ka-GE').format(region.trailLengthKm) + ' კმ · ერთი მიმართულებით';
     for (const button of Object.values(controls)) button.disabled = false;

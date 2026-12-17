@@ -11,7 +11,7 @@ export function activity(map,origin,area){
    if(moving)mesh.instanceMatrix.setUsage(DynamicDrawUsage);
    scene.add(mesh);meshes.push(mesh);return mesh;
  }
- const homes=batch(new BoxGeometry(),4500),body=batch(new BoxGeometry(),1350,true),heads=batch(new IcosahedronGeometry(1,0),180,true);
+ const body=batch(new BoxGeometry(),1350,true),heads=batch(new IcosahedronGeometry(1,0),180,true);
  const tick={value:0},period={value:23};
  const flow=batch(new PlaneGeometry(),5600,false,new ShaderMaterial({
    uniforms:{tick,period},transparent:true,side:DoubleSide,depthWrite:false,
@@ -48,30 +48,8 @@ export function activity(map,origin,area){
    return area.inside(p.lng,p.lat);
  }
  const vehicles=[0xf4a23b,0x6ce9df,0xff6050,0xf5f4de,0xabd64b];
- const roofs=[0xb06145,0x964e3b,0x537678,0xd58b59,0x758f87];
  let tracks=[],view,zoom=0;
  function visible(x,y,pad=5){return x>=view[0]-pad&&y>=view[1]-pad&&x<=view[2]+pad&&y<=view[3]+pad}
- function building(ring){
-   if(ring.length<4||homes.count>=4497)return;
-   const points=ring.map(local);
-   let angle=0,long=0;
-   for(let i=1;i<points.length;i++){
-     const dx=points[i][0]-points[i-1][0],dy=points[i][1]-points[i-1][1],len=dx*dx+dy*dy;
-     if(len>long){long=len;angle=Math.atan2(dy,dx)}
-   }
-   const c=Math.cos(angle),s=Math.sin(angle);
-   let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
-   for(const [x,y] of points){
-     const u=c*x+s*y,v=c*y-s*x;l=Math.min(l,u);r=Math.max(r,u);t=Math.min(t,v);b=Math.max(b,v)
-   }
-   const x=(c*(l+r)-s*(b+t))/2,y=(s*(l+r)+c*(b+t))/2,w=(r-l)*.88,h=(b-t)*.88;
-   if(!visible(x,y,30)||w<3||h<3||w>90||h>90||!allowed(x,y))return;
-   const roof=roofs[Math.abs(Math.round(x+y))%roofs.length];
-   const W=w,H=h,height=Math.min(16,4.5+Math.sqrt(w*h)*.15),base=area.elevation(x,y);
-   put(homes,x,y,height*.42,W,H,height*1.16,angle,0xb7af92,base);
-   put(homes,x,y,height,W*1.06,H*1.05,height*.22,angle,roof,base);
-   put(homes,x-s*H*.21,y+c*H*.21,height*1.08,W*1.04,H*.55,height*.14,angle,tint.set(roof).multiplyScalar(.65).getHex(),base);
- }
  function path(coords,kind,footway=false){
    if(coords.length<2)return;
    let segments=[],sum=0;
@@ -96,23 +74,14 @@ export function activity(map,origin,area){
    if(kind!=='river')flush();
  }
  function rebuild(){
-   zoom=map.getZoom();tracks=[];homes.count=flow.count=0;
+   zoom=map.getZoom();tracks=[];flow.count=0;
 
    const b=map.getBounds();view=[...local(b.getNorthWest()),...local(b.getSouthEast())];
    if(zoom>=10.5)path(area.trail,'walk',true);
-   const layers=zoom<10.5?['streams']:['roads','buildings','streams','landuse'];
-   const settlements=[];
+   const layers=zoom<10.5?['streams']:['roads','streams'];
    const seen=new Set();
    for(const f of map.queryRenderedFeatures({layers})){
      const {type,coordinates}=f.geometry,id=f.layer.id,cls=f.properties.class;
-     if(id==='landuse'){
-       if(cls==='residential')settlements.push(...(type==='Polygon'?[coordinates]:coordinates));
-       continue;
-     }
-     if(id==='buildings'){
-       if(zoom>=10.5)for(const poly of type==='Polygon'?[coordinates]:coordinates)building(poly[0]);
-       continue;
-     }
      const river=id==='streams',foot=['path','pedestrian','steps','footway','track'].includes(cls);
      if(!river&&!foot&&!['primary','secondary','tertiary','minor','residential','trunk','motorway','service','unclassified'].includes(cls))continue;
      for(const points of type==='LineString'?[coordinates]:coordinates){
@@ -125,29 +94,8 @@ export function activity(map,origin,area){
        }
      }
    }
-   // At regional LOD the tile source omits individual footprints.
-   // Use sparse blocks clipped to mapped residential polygons.
-   if(!homes.count&&zoom<14.5)for(const [ring] of settlements){
-     const points=ring.map(local);
-     if(!points.length)continue;
-     let lx=Infinity,ly=Infinity,hx=-Infinity,hy=-Infinity;
-     for(const [x,y] of points){lx=Math.min(lx,x);ly=Math.min(ly,y);hx=Math.max(hx,x);hy=Math.max(hy,y)}
-     const step=50;
-     for(let x=Math.ceil(Math.max(lx,view[0])/step)*step;x<Math.min(hx,view[2]);x+=step)
-     for(let y=Math.ceil(Math.max(ly,view[1])/step)*step;y<Math.min(hy,view[3]);y+=step){
-       let hit=false;
-       for(let i=1;i<points.length;i++){
-         const [a,b]=points[i-1],[c,d]=points[i];
-         if((b>y)!==(d>y)&&x<a+(c-a)*(y-b)/(d-b))hit=!hit;
-       }
-       if(!hit||!allowed(x,y)||homes.count>3600)continue;
-       const w=step*(.32+.13*Math.sin(x*y)),angle=Math.sin(x+y)*.5;
-       put(homes,x+step*.22*Math.sin(y+x),y+step*.2*Math.sin(x-y),w*.23,w,w*.76,w*.65,angle,0xb4a484);
-       put(homes,x+step*.22*Math.sin(y+x),y+step*.2*Math.sin(x-y),w*.57,w*1.1,w*.83,w*.19,angle,roofs[Math.abs(Math.round(x+y))%5]);
-     }
-   }
    tracks.sort((a,b)=>Number(b.footway)-Number(a.footway)||b.sum-a.sum);
-   upload(homes);upload(flow);
+   upload(flow);
  }
  let timer;
  function queue(){if(!timer)timer=setTimeout(()=>{timer=null;if(!map.isMoving()){rebuild();map.triggerRepaint()}},180)}
@@ -190,7 +138,7 @@ export function activity(map,origin,area){
  }
  return {render(renderer,matrix,time,q){
    const z=map.getZoom();if(!view||Math.abs(z-zoom)>1.4)return;
-   tick.value=time;homes.visible=body.visible=heads.visible=z>=10.5;
+   tick.value=time;body.visible=heads.visible=z>=10.5;
    if(body.visible)animate(time,q);
    camera.projectionMatrix.fromArray(matrix).multiply(world);
    renderer.render(scene,camera);

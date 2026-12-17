@@ -1,5 +1,5 @@
-import {activity} from './life.js?v=25';
-import {woodland} from './forest.js?v=25';
+import {activity} from './life.js?v=27';
+import {woodland} from './forest.js?v=27';
 import {
   AmbientLight, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DirectionalLight,
   DoubleSide, Group, HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
@@ -187,7 +187,7 @@ export function mountWaterfall(map,origin,motion,area){
   map.getCanvasContainer().append(canvas);
   const renderer=new WebGLRenderer({canvas,alpha:true,antialias:false,powerPreference:'high-performance'});
   renderer.autoClear=false;
-  const caps=[.65,.82,1,1.25,1.5],density=[.48,.6,.75,.88,1];
+  const density=[.48,.6,.75,.88,1];
   let tier=3,matrix=null,frame=0,frames=0,started=0,fast=0;
   const counter=document.querySelector('#fps');
   let show=localStorage.getItem('fps')==='1';
@@ -199,7 +199,7 @@ export function mountWaterfall(map,origin,motion,area){
   display();counter.onclick=()=>{show=!show;localStorage.setItem('fps',show?'1':'0');display();request()};
   function resize(){
     const {clientWidth:w,clientHeight:h}=map.getContainer();
-    const ratio=Math.min(devicePixelRatio,caps[tier],Math.sqrt(2200000/(w*h)));
+    const ratio=Math.min(devicePixelRatio,1.5,Math.sqrt(2200000/(w*h)));
     renderer.setSize(Math.max(1,Math.floor(w*ratio)),Math.max(1,Math.floor(h*ratio)),false);
     request();
   }
@@ -210,8 +210,8 @@ export function mountWaterfall(map,origin,motion,area){
       const rate=Math.round(frames*1000/(now-started));
       display(rate);frames=0;started=now;
       fast=rate>54?fast+1:0;
-      if(rate<43&&rate>2&&tier>0){tier--;resize()}
-      else if(fast>=6&&tier<4){fast=0;tier++;resize()}
+      if(rate<43&&rate>2&&tier>0){tier--}
+      else if(fast>=6&&tier<4){fast=0;tier++}
     }
     frames++;
   }
@@ -222,7 +222,7 @@ export function mountWaterfall(map,origin,motion,area){
     const seconds=motion.matches?0:now*.001;
     renderer.clear();
     const q=density[tier];
-    forest.render(renderer,matrix,q);
+    forest.render(renderer,matrix);
     life.render(renderer,matrix,seconds,q);
     if(inView){
       animateWater(seconds);renderer.clearDepth();renderer.render(scene,camera);

@@ -1,42 +1,103 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {makeCatalog,visitTrees} from './dist/tree-catalog.js';
+import {gunzipSync} from 'node:zlib';
+import {readWorld,makeStands} from './dist/world-data.js';
+import {woodland} from './dist/forest.js';
 import {activity} from './dist/life.js';
 import {Matrix4} from './dist/vendor/three.module.min.js';
 const region=JSON.parse(readFileSync('./dist/region.json'));
 const [lng,lat]=region.falls;
 const mercY=t=>Math.asinh(Math.tan(t*Math.PI/180));
 const radius=6371008.8*Math.cos(lat*Math.PI/180);
-const ring=region.boundary.geometry.coordinates[0].map(([x,y])=>[radius*(x-lng)*Math.PI/180,radius*(mercY(lat)-mercY(y))]);
-console.time('generate');
-const catalog=makeCatalog(ring);
-console.timeEnd('generate');
-const again=makeCatalog(ring);
-assert.deepEqual(catalog.points,again.points);
-console.log('region catalog (MiB)',catalog.points.byteLength/1048576);
-function sample(c,r,budget=14500){
-  const s=new Map();
-  visitTrees(c,-r,-r,r,r,budget,(x,y,id)=>s.set(id,[x,y]));
-  return s;
+function worldData(){
+  const b=gunzipSync(readFileSync('./dist/lagodekhi.bin'));
+  return makeStands(readWorld(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)),1.9);
 }
-let checked=0;
-for(const r of [15000,8000,4000,2000,1000,500,250,125]){
-  const a=sample(catalog,r),b=sample(catalog,r/2),c=sample(catalog,r,7000);
-  for(const [id,xy] of c)assert.deepEqual(a.get(id),xy);
-  for(const [id,xy] of a){
-    if(xy.some(v=>v< -r/2||v>=r/2))continue;
-    assert.deepEqual(b.get(id),xy);checked++;
+const catalog=worldData(),again=worldData();
+assert.equal(catalog.points.length/3,2551397);
+assert.equal(catalog.buildings.length/5,8487);
+for(const key of ['points','buildings','heights8','land','ids','heights']){
+  assert.ok(Buffer.from(catalog[key].buffer).equals(Buffer.from(again[key].buffer)),key);
+}
+const localOrigin={x:0,y:0,meterInMercatorCoordinateUnits:()=>1};
+const layer=woodland({triggerRepaint(){}},localOrigin,{matches:true},{exaggeration:1.9},catalog);
+const p=catalog.points,expected=new Map();
+for(let i=0;i<p.length;i+=3){
+  if(Math.abs(p[i])<=100 && Math.abs(p[i+1])<=100)
+    expected.set(p[i]+','+p[i+1],i/3);
+}
+assert.ok(expected.size>100);
+let houses,initialHouses,details;
+function frame(width,cx=0,cy=0,ratio=1){
+  const view=new Matrix4().makeScale(2/width,-2/width,1/10000)
+    .multiply(new Matrix4().makeTranslation(-cx,-cy,0));
+  let objects;
+  layer.render({domElement:{width:800*ratio,clientWidth:800},
+    render(scene){objects=scene.children.filter(m=>m.visible)}},view.elements);
+  const buildings=objects.find(m=>m.isInstancedMesh);
+  assert.equal(buildings.count,8487*3);
+  houses??=buildings.instanceMatrix;
+  initialHouses??=houses.array.slice();
+  assert.ok(houses===buildings.instanceMatrix);
+  assert.deepEqual(houses.array,initialHouses);
+  assert.ok(initialHouses.every(Number.isFinite));
+  if(Math.abs(cx)+Math.abs(cy)>100)return;
+  // No zoom level or pan may omit any root in this shared 200 m square.
+  const batches=objects.filter(m=>m.isPoints);
+  for(const i of expected.values()){
+    assert.equal(batches.filter(({geometry:g})=>{
+      const {start,count}=g.drawRange;
+      return g.attributes.position.array===p && g.attributes.crown.array===catalog.heights8 &&
+        start<=i && i<start+count;
+    }).length,1);
   }
-  assert.deepEqual(a,sample(again,r));
+  if(width>1400)return;
+  const roots=new Set(),ground=new Map();
+  for(const mesh of objects){
+    const attr=mesh.geometry.attributes.anchor;
+    if(!attr)continue;
+    for(let j=0;j<attr.count;j++){
+      const x=attr.getX(j),y=attr.getY(j),id=x+','+y;
+      if(Math.abs(x)>100 || Math.abs(y)>100)continue;
+      const h=attr.getW(j),z=attr.getZ(j);
+      if(h>=10){
+        const k=expected.get(id);
+        assert.equal(z,p[3*k+2]/4);
+        assert.ok(Math.abs(h-(10+14*catalog.heights8[k]/255))<.00001);
+        assert.ok(!roots.has(id));
+        roots.add(id);
+      }else{
+        ground.set(id+','+mesh.geometry.attributes.position.count,[z,h,attr]);
+      }
+    }
+  }
+  assert.equal(roots.size,expected.size);
+  assert.ok(ground.size>100);
+  if(details){
+    assert.equal(ground.size,details.size);
+    for(const [key,[z,h,buffer]] of details){
+      const sample=ground.get(key);
+      assert.equal(sample[0],z);assert.equal(sample[1],h);
+      assert.ok(buffer===sample[2],'replaced a visible ground buffer');
+    }
+  }
+  details=ground;
 }
-assert.ok(checked>10000);console.log('Shared anchors verified',checked);
+for(const width of [300,350,440,800,1400,2050,3000,7000,16000,46000,3500,1400,420,300]){
+  frame(width);frame(width,43,-34,1.5);frame(width,-35,40);
+}
+const before=[...details].map(([k,[z,h]])=>[k,z,h]).sort();
+for(let i=0;i<85;i++)frame(1050,1800+145*i,5000);
+details=null;frame(300);
+assert.deepEqual([...details].map(([k,[z,h]])=>[k,z,h]).sort(),before);
+console.log('Verified 8,487 buildings and 2,551,397 seeded roots. Shared square:',expected.size,'trees,',details.size,'ground instances across pan, zoom, DPR changes and return.');
+layer.dispose();
 globalThis.maplibregl={MercatorCoordinate:class{
   static fromLngLat([x,y]){return {x,y}}
   toLngLat(){return {lng:0,lat:0}}
 }};
 const fixtures=[
   {layer:{id:'roads'},properties:{class:'residential'},geometry:{type:'LineString',coordinates:[[0,0],[300,10]]}},
-  {layer:{id:'buildings'},properties:{},geometry:{type:'Polygon',coordinates:[[[4,4],[16,4],[16,12],[4,12],[4,4]]]}},
   {layer:{id:'streams'},properties:{},geometry:{type:'LineString',coordinates:[[40,10],[60,20]]}}
 ];
 async function matrices(z){
@@ -51,7 +112,7 @@ async function matrices(z){
 }
 const baseline=await matrices(11);
 for(const z of [12,13.5,15.95,17,19])assert.deepEqual(await matrices(z),baseline);
-console.log('Car, hiker, building, river transforms match at zooms 11 through 19');
+console.log('Car, hiker, river transforms match at zooms 11 through 19');
 
 import {waterfallTransform} from './dist/waterfall.js';
 import {Vector3} from './dist/vendor/three.module.min.js';

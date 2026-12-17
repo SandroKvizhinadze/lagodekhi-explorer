@@ -1,182 +1,305 @@
-import {makeCatalog,seed,visitTrees} from './tree-catalog.js?v=25';
-import {DoubleSide,Scene,Camera,Matrix4,InstancedMesh,MeshLambertMaterial,MeshBasicMaterial,Color,Object3D,ConeGeometry,IcosahedronGeometry,PlaneGeometry,CanvasTexture,HemisphereLight,DirectionalLight} from './vendor/three.module.min.js';
+import {Box3,BoxGeometry,BufferAttribute,BufferGeometry,Camera,Color,DoubleSide,
+  Float32BufferAttribute,Frustum,InstancedMesh,InstancedBufferAttribute,InstancedBufferGeometry,
+  Matrix4,Mesh,MeshBasicMaterial,Object3D,Points,Scene,ShaderMaterial,Sphere,Vector3} from './vendor/three.module.min.js';
+import {BLOCK,loadWorld,heightAt,seed,groundSamples} from './world-data.js?v=27';
 
-// Local axes in metres, x east, y south, z up. Grid keys stay fixed across pans.
-export function woodland(map,origin,motion,area){
-  let quality=1,generatedZoom=-1;const scene=new Scene(),camera=new Camera(),unit=origin.meterInMercatorCoordinateUnits();
+// Never read the viewport's vector tiles for stationary objects. All meshes use
+// the same fixed map coordinates, including the low-cost distant crowns.
+function createShapes(){
+  const shapes={};
+  function shape(name,build){
+    const p=[],c=[];
+    function triangle(a,b,d,rgb,f){
+      p.push(...a,...b,...d);
+      for(let i=0;i<3;i++)c.push(...rgb.map(v=>v*f));
+    }
+    function crown(z,r,h,count,rgb,tip=0,angle=0){
+      const point=(i,k,l)=>[k*Math.cos(angle+i*2*Math.PI/count),k*Math.sin(angle+i*2*Math.PI/count),l];
+      for(let i=0;i<count;i++){
+        const a=point(i,r,z),b=point(i+1,r,z),u=point(i,tip,z+h),v=point(i+1,tip,z+h);
+        const f=.83+.21*Math.sin((i+.5)*2*Math.PI/count+angle-2.2);
+        triangle(a,b,u,rgb,f);
+        if(tip){triangle(u,b,v,rgb,f);triangle(u,v,[0,0,z+h*1.12],rgb,1.08)}
+        if(z>.02)triangle(b,a,[0,0,Math.max(0,z-h*.42)],rgb,.53);
+      }
+    }
+    build(crown,triangle);
+    const g=new BufferGeometry();
+    g.setAttribute('position',new Float32BufferAttribute(p,3));
+    g.setAttribute('tint',new Float32BufferAttribute(c,3));
+    shapes[name]=g;
+  }
+  shape('pine',ring=>{
+    ring(.17,.255,.48,6,[.09,.36,.27]);
+    ring(.39,.206,.415,6,[.15,.48,.32],0,.47);
+    ring(.6,.145,.4,6,[.31,.64,.38],0,.88);
+  });
+  shape('oak',ring=>{
+    ring(.28,.29,.38,6,[.17,.43,.26],.24);
+    ring(.58,.26,.34,6,[.36,.61,.28],.1,.36);
+  });
+  shape('stone',ring=>ring(.10,.8,.6,5,[.49,.52,.43],.46));
+  shape('grass',(ring,tri)=>{
+    tri([-.46,0,-.08],[-.14,0,-.08],[-.61,.12,.79],[.51,.71,.28],1);
+    tri([-.18,-.04,-.08],[.15,.01,-.08],[.1,0,1.05],[.68,.81,.34],1);
+    tri([.04,-.1,-.08],[.32,.09,-.08],[.54,-.2,.64],[.32,.62,.25],1);
+  });
+  shape('flower',ring=>ring(.92,.19,.18,4,[1,.72,.26],.12));
+  return shapes;
+}
+
+// A single physical instance record is (east, south, up, size) in metres.
+function makeMesh(base,records,material){
+  const geometry=new InstancedBufferGeometry();
+  geometry.setAttribute('position',base.attributes.position);
+  geometry.setAttribute('tint',base.attributes.tint);
+  geometry.setAttribute('anchor',new InstancedBufferAttribute(new Float32Array(records),4));
+  geometry.instanceCount=records.length/4;
+  const mesh=new Mesh(geometry,material);
+  mesh.frustumCulled=false;
+  return mesh;
+}
+
+function addBuildings(data,scale,scene){
+  const a=data.buildings;
+  const homes=new InstancedMesh(new BoxGeometry(),new MeshBasicMaterial(),a.length/5*3);
+  const obj=new Object3D(),color=new Color(),roofs=[0xb06145,0x964e3b,0x537678,0xd58b59,0x758f87];
+  let n=0;
+  function put(x,y,z,w,d,h,rotation,tint){
+    obj.position.set(x,y,z);obj.scale.set(w,d,h);obj.rotation.z=rotation;obj.updateMatrix();
+    homes.setMatrixAt(n,obj.matrix);homes.setColorAt(n++,color.set(tint));
+  }
+  for(let i=0;i<a.length;i+=5){
+    const x=a[i],y=a[i+1],w=a[i+2],d=a[i+3],angle=a[i+4];
+    const z=heightAt(data,x,y)*scale,h=Math.min(16,4.5+Math.sqrt(w*d)*.15);
+    const roof=roofs[Math.abs(Math.round(x+y))%5];
+    put(x,y,z+h*.42,w,d,h*1.16,angle,0xb7af92);
+    put(x,y,z+h,w*1.06,d*1.05,h*.22,angle,roof);
+    put(x-Math.sin(angle)*d*.21,y+Math.cos(angle)*d*.21,z+h*1.08,w*1.04,d*.55,h*.14,angle,color.set(roof).multiplyScalar(.65).getHex());
+  }
+  homes.computeBoundingSphere();scene.add(homes);
+  return homes;
+}
+
+function detailMaterial(uniforms,ground,wind=true){
+  return new ShaderMaterial({
+    uniforms,transparent:true,side:DoubleSide,
+    vertexShader:`
+      attribute vec4 anchor;
+      attribute vec3 tint;
+      uniform float clock, lens;
+      varying vec4 shade;
+      void main(){
+        vec4 base=projectionMatrix*vec4(anchor.xyz,1.);
+        float ppm=lens/max(base.w,.00001);
+        float opacity=${ground?'smoothstep(.31,.86,ppm)':'smoothstep(.29,.54,ppm)'};
+        float m=fract(anchor.x*.17371+anchor.y*.1371);
+        float angle=m*6.283;
+        float s=sin(angle),c=cos(angle);
+        vec3 local=position;
+        local.xy=mat2(c,-s,s,c)*local.xy;
+        ${wind?'local.x+=position.z*position.z*.027*sin(clock+angle);':''}
+        gl_Position=projectionMatrix*vec4(anchor.xyz+local*anchor.w,1.);
+        shade=vec4(tint*(.83+.32*m),opacity);
+      }`,
+    fragmentShader:`varying vec4 shade;
+      void main(){if(shade.a<.003)discard;gl_FragColor=shade;}`
+  });
+}
+
+function canopyMaterial(uniforms){
+  return new ShaderMaterial({
+    uniforms,transparent:true,depthWrite:true,
+    vertexShader:`
+      uniform float lens,ratio;
+      attribute float crown;
+      varying vec3 tone;
+      varying float alpha;
+      void main(){
+        vec3 root=vec3(position.xy,position.z*.25);
+        vec4 base=projectionMatrix*vec4(root,1.);
+        float ppm=lens/max(base.w,.00001);
+        float q=fract(root.x*.17371+root.y*.1371);
+        float height=10.+14.*crown;
+        gl_Position=projectionMatrix*vec4(root+vec3(0.,0.,height*.51),1.);
+        float size=ppm*ratio*height*.58;
+        gl_PointSize=max(1.,size);
+        alpha=min(1.,size*size)*(1.-smoothstep(.29,.54,ppm));
+        tone=mix(vec3(.08,.31,.23),vec3(.37,.57,.22),q*q);
+      }`,
+    fragmentShader:`
+      varying vec3 tone;
+      varying float alpha;
+      void main(){
+        vec2 p=gl_PointCoord*2.-1.;
+        float d=dot(p,p);
+        if(d>1.||alpha<.003)discard;
+        gl_FragColor=vec4(tone*(1.14-.29*p.x-.15*p.y-.21*d),alpha);
+      }`
+  });
+}
+
+function bounds(data,cell,scale){
+  const x=cell.x,y=cell.y;
+  let min=Infinity,max=-Infinity;
+  for(let i=0;i<=BLOCK;i+=24)for(let j=0;j<=BLOCK;j+=24){
+    const z=heightAt(data,x+i,y+j)*scale;
+    min=Math.min(min,z);max=Math.max(max,z);
+  }
+  return new Box3(new Vector3(x-10,y-10,min-6),new Vector3(x+BLOCK+10,y+BLOCK+10,max+30));
+}
+
+export function woodland(map,origin,motion,area,preparedWorld){
+  const scene=new Scene(),camera=new Camera(),unit=origin.meterInMercatorCoordinateUnits();
   const world=new Matrix4().makeTranslation(origin.x,origin.y,0).scale({x:unit,y:unit,z:unit});
-  const light=new DirectionalLight(0xffefc1,2.1);
-  light.position.set(-5,-3,7);
-  scene.add(light,new HemisphereLight(0xfffbe4,0x87bdcd,2.15));
-  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
-  const stamp=document.createElement('canvas');stamp.width=stamp.height=64;
-  const brush=stamp.getContext('2d'),grad=brush.createRadialGradient(32,32,0,32,32,32);
-  grad.addColorStop(0,'white');grad.addColorStop(.52,'#ffffff99');grad.addColorStop(1,'#fff0');
-  brush.fillStyle=grad;brush.fillRect(0,0,64,64);
-  const soft=new CanvasTexture(stamp);
-  const clock={value:0},groups=[];
-  function batch(geo,max,lod,wind=0,flat=false){
-    const material=flat?new MeshBasicMaterial({side:DoubleSide,map:soft,depthWrite:false}):new MeshLambertMaterial({flatShading:true});
-    material.transparent=true;
-    if(wind){
-      material.customProgramCacheKey=()=>String(wind);
-      material.onBeforeCompile=shader=>{
-        shader.uniforms.breeze=clock;
-        shader.vertexShader='uniform float breeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-         '#include <begin_vertex>\ntransformed.x += '+wind.toFixed(3)+'*(position.y+.5)*sin(breeze+instanceMatrix[3].x*.2+instanceMatrix[3].y*.13);');
-      };
+  const scale=area.exaggeration,frustum=new Frustum();
+  const uniforms={lens:{value:1},ratio:{value:1},clock:{value:0}};
+  const shapes=createShapes(),leaf=detailMaterial(uniforms,false),soil=detailMaterial(uniforms,true),
+    rock=detailMaterial(uniforms,true,false),far=canopyMaterial(uniforms);
+  const batches=[],resident=new Set();
+  let worker,data,positions,crowns,buildings,disposed=false,frame=0,lastView;
+  let lastWidth=0;
+  const materialize=(entry,components,mat)=>{
+    entry.meshes=[];
+    for(const [shape,list] of Object.entries(components)){
+      if(!list.length)continue;
+      const mesh=makeMesh(shapes[shape],list,shape==='stone'?rock:mat);
+      entry.meshes.push(mesh);scene.add(mesh);
     }
-    const mesh=new InstancedMesh(geo,material,max);
-    mesh.count=0;mesh.frustumCulled=false;mesh.renderOrder=flat?-1:0;
-    scene.add(mesh);groups.push({mesh,lod,flat});
-    return mesh;
-  }
-  const shadow=batch(new PlaneGeometry(),7200,5,0,true);
-  const pine=batch(new ConeGeometry(1,1,7),34500,5,.035);
-  const crown=batch(new IcosahedronGeometry(1,0),22000,5,.022);
-  const rocks=batch(new IcosahedronGeometry(1,0),4000,14.8);
-  const turf=batch(new PlaneGeometry(),6800,16.2,0,true);
-  turf.renderOrder=-2;
-  const blades=batch(new ConeGeometry(1,1,4),16500,16,.21);
-  const flowers=batch(new IcosahedronGeometry(1,0),3000,16.45,.05);
-  const obj=new Object3D(),color=new Color();
-  let ground=0;
-  function put(mesh,x,y,z,w,h,d,tint,a=0,b=0){
-    if(mesh.count>=mesh.instanceMatrix.count)return;
-    obj.position.set(x,y,z+ground);obj.rotation.set(a,0,b,'ZXY');obj.scale.set(w,h,d);obj.updateMatrix();
-    mesh.setMatrixAt(mesh.count,obj.matrix);mesh.setColorAt(mesh.count++,color.set(tint));
-  }
-  const hash=(x,y)=>{
-    let n=Math.imul(x,374761393)+Math.imul(y,668265263)|0;
-    n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;
+    resident.add(entry);
   };
-  function rebuild(){
-    const z=map.getZoom();
-
-    const px=512*2**z*unit,b=map.getBounds();
-    const [cx,cy]=area.local(map.getCenter());
-    const [left,top]=area.local(b.getNorthWest()),[right,bottom]=area.local(b.getSouthEast());
-    const cap=map.getContainer().clientWidth/px*2.2,reach=map.getContainer().clientHeight/px*3;
-    const x0=Math.max(left,cx-cap,-30600),y0=Math.max(top,cy-reach,-14000);
-    const W=(Math.min(right,cx+cap,15000)-x0)*px,H=(Math.min(bottom,cy+reach,30500)-y0)*px;
-    if(W<=0||H<=0)return;
-
-    const ratio=Math.min(1,1/px,1400/W,1300/H);
-    canvas.width=Math.ceil(W*ratio);canvas.height=Math.ceil(H*ratio);
-    ctx.scale(ratio,ratio);
-    const features=map.queryRenderedFeatures({layers:['landcover','streams','water','roads','buildings','trail-line','outside']});
-    function draw(coords){
-      if(!coords.length)return;
-      if(Array.isArray(coords[0][0])){for(const part of coords)draw(part);return}
-      coords.forEach((ll,i)=>{const [x,y]=area.local(ll);i?ctx.lineTo((x-x0)*px,(y-y0)*px):ctx.moveTo((x-x0)*px,(y-y0)*px)});
+  function detailedTrees(stand){
+    const pine=[],oak=[],p=data.points;
+    for(let i=stand.start;i<stand.end;i+=3){
+      const x=p[i],y=p[i+1],z=p[i+2]/4;
+      const h=10+14*data.heights8[i/3]/255;
+      ((seed(x,y)>>>16)<42000?pine:oak).push(x,y,z,h);
     }
-    for(const f of features.reverse()){
-      const id=f.layer.id;
-      ctx.beginPath();draw(f.geometry.coordinates);
-      if(id==='landcover'){
-        ctx.fillStyle=['wood','forest'].includes(f.properties.class)?'#00ff00':'#ff0000';
-        ctx.fill('evenodd');
-      }else if(['roads','streams','trail-line'].includes(id)){
-        ctx.strokeStyle='black';ctx.lineWidth=px*(id==='trail-line'?9:11);ctx.lineCap='round';ctx.stroke();
-      }else{ctx.fillStyle='black';ctx.fill('evenodd')}
-    }
-    generatedZoom=z;const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
-    for(const {mesh} of groups)mesh.count=0;
-    // Vector tiles decide whether a stored location is forest, never its coordinates.
-    function landAt(x,y){
-      const sx=(x-x0)*px,sy=(y-y0)*px;
-      if(sx<0||sx>=W||sy<0||sy>=H)return 0;
-      const off=4*(Math.floor(sx*ratio)+Math.floor(sy*ratio)*canvas.width);
-      const type=pixels[off+1]>145?2:pixels[off]>145?1:0;
-      if(!type)return 0;
-      const p=area.coords(x,y);
-      return area.inside(p.lng,p.lat)?type:0;
-    }
-    function tree(x,y){
-      if(landAt(x,y)!==2||Math.hypot(x-7,y+26)<31)return;
-      ground=area.elevation(x,y);
-      if(!Number.isFinite(ground))return;
-      const r0=seed(x,y),r1=seed(y,-x);
-      const h=10+14*(r0&255)/255,r=h*(.20+.085*((r0>>>8)&255)/255);
-      const b=(r1&65535)*Math.PI/32768,t=r1>>>16;
-      const conifer=(r0>>>16)<42000;
-      if(z>=14)put(shadow,x+r*.45,y+r*.15,.1,r*4,r*2.9,1,0x041c20,0,.37);
-      if(conifer){
-        const colors=t<28000?[0x125249,0x20765b,0x51a365]:t<54000?[0x13473e,0x206955,0x398a68]:[0x416f36,0x669a39,0xa0c84a];
-        for(let l=0;l<3;l++){
-          const radius=r*(1-l*.23);
-          put(pine,x,y,h*(.30+l*.22),radius,h*.52,radius,colors[l],Math.PI/2,b+l);
-        }
-      }else{
-        const colors=t<32768?[0x27603d,0x54933e,0x9dbd46]:[0x15574c,0x298466,0x5bb571];
-        for(let n=0;n<3;n++)put(crown,x+Math.cos(b+n*2)*r*.52,y+Math.sin(b+n*2)*r*.54,h*.4+n*r*.44,r,r*.92,r*1.23,colors[n],.4,b+n);
+    materialize(stand,{pine,oak},leaf);
+  }
+  function ground(cell){
+    const stone=[],grass=[],flower=[];
+    groundSamples(data,cell,(x,y,r)=>{
+      const z=heightAt(data,x,y)*scale;
+      const size=.44+.95*((r&255)/255);
+      if(r<11500)stone.push(x,y,z,size);
+      else{
+        grass.push(x,y,z,size);
+        if(r>57700)flower.push(x,y,z,size);
+      }
+    });
+    materialize(cell,{stone,grass,flower},soil);
+  }
+  function init(d){
+    if(disposed)return;
+    data=d;
+    positions=new BufferAttribute(data.points,3);
+    crowns=new BufferAttribute(data.heights8,1,true);
+    for(const stand of data.stands){
+      stand.box=new Box3();
+      for(const cell of stand.cells){
+        cell.box=bounds(data,cell,scale);
+        stand.box.union(cell.box);
       }
     }
-    if(catalog)visitTrees(catalog,x0,y0,x0+W/px,y0+H/px,Math.round(14500*quality),tree);
-
-    // Ground details have a separate, fixed grid. Skip cells for LOD.
-    if(z>14.8){
-      const step=2.6;
-      const spacing=Math.max(8,Math.sqrt(W*H/10500))/quality;
-      const stride=2**Math.max(0,Math.ceil(Math.log2(spacing/(px*step))));
-      for(let u=Math.floor(x0/(step*stride))*stride;u*step<x0+W/px;u+=stride)
-      for(let v=Math.floor(y0/(step*stride))*stride;v*step<y0+H/px;v+=stride){
-        const x=(u+hash(u,v))*step,y=(v+hash(v,u+31))*step;
-        if(!landAt(x,y))continue;
-        const size=hash(u-15,v+14),b=hash(v-806,u)*6.28;
-        ground=area.elevation(x,y);
-        if(z>16.2)put(turf,x,y,.04,step*4,step*3,1,[0x838643,0x90754b,0x295f43,0x98af58][Math.floor(size*4)],0,b);
-        if(size<.19){
-          const r=.24+hash(u+631,v)*1.22;
-          put(rocks,x,y,r*.46,r,r*.75,r*.76,size<.07?0x819150:0x868878,.3,b);
-        }else if(z>15.8){
-          for(let n=-1;n<=1;n++)put(blades,x+n*.23,y,.29,.18,.58+size,.17,n?0x82ac48:0xbad959,.65,b+n*.5);
-          if(size>.81)put(flowers,x,y-.45,.91,.22,.22,.22,size>.94?0xff9076:size>.87?0xffdf61:0xfff3cb);
-        }
-      }
-    }
-    for(const {mesh} of groups){
-      mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
-      if(mesh.count){mesh.computeBoundingSphere();mesh.frustumCulled=true}
-      for(const [attr,n] of [[mesh.instanceMatrix,16],[mesh.instanceColor,3]])if(attr&&mesh.count){attr.clearUpdateRanges();attr.addUpdateRange(0,mesh.count*n)}
-    }
+    buildings=addBuildings(data,scale,scene);
     map.triggerRepaint();
   }
-  let timer,settle;
-  let catalog,worker;
-  const ring=area.ring.map(ll=>area.local(ll));
-  function ready(data){
-    worker?.terminate();
-    worker=null;
-    catalog=data;
-    queue();
+  function fallback(){
+    worker?.terminate();worker=null;
+    loadWorld(scale).then(init).catch(e=>console.error('Landscape data unavailable',e));
   }
-  try{
-    worker=new Worker(new URL('./tree-catalog.js?v=25',import.meta.url),{type:'module'});
-    worker.onmessage=e=>ready(e.data);
-    worker.onerror=()=>ready(makeCatalog(ring));
-    worker.postMessage(ring);
-  }catch{ready(makeCatalog(ring))}
+  if(preparedWorld)init(preparedWorld);
+  else try{
+    worker=new Worker(new URL('./world-data.js?v=27',import.meta.url),{type:'module'});
+    worker.onmessage=e=>{
+      if(e.data.error){fallback();return}
+      worker.terminate();worker=null;init(e.data);
+    };
+    worker.onerror=fallback;
+    worker.postMessage(scale);
+  }catch{fallback()}
 
-  function settled(){clearTimeout(settle);settle=setTimeout(queue,420)}
-  function queue(){if(!timer)timer=setTimeout(()=>{timer=null;if(!map.isMoving()||Math.abs(map.getZoom()-generatedZoom)>.78)rebuild()},115)}
-  function onZoom(){if(Math.abs(map.getZoom()-generatedZoom)>.6)queue()}
-  map.on('zoom',onZoom);
-  map.on('moveend',settled);map.on('moveend',queue);map.on('resize',queue);
-  function data(e){if(e.sourceId==='basemap'&&e.isSourceLoaded&&!map.isMoving())queue()}
-  map.on('sourcedata',data);map.on('groundready',queue);queue();
+  // Adjacent ranges share one immutable position buffer. Only draw commands
+  // change as the frustum moves. No sampling, generation, or reordering here.
+  function range(slot,start,end){
+    if(!batches[slot]){
+      const geo=new BufferGeometry();
+      geo.setAttribute('position',positions);
+      geo.setAttribute('crown',crowns);
+      // Already culled by stand. Avoid scanning the whole region to sort each range.
+      geo.boundingSphere=new Sphere(new Vector3(),60000);
+      const mesh=new Points(geo,far);
+      mesh.frustumCulled=false;
+      batches.push(mesh);scene.add(mesh);
+    }
+    const m=batches[slot];m.visible=true;
+    m.geometry.setDrawRange(start/3,(end-start)/3);
+  }
+  function release(entry){
+    for(const m of entry.meshes){scene.remove(m);m.geometry.dispose()}
+    entry.meshes=null;resident.delete(entry);
+  }
+  function updateView(){
+    frame++;
+    const matrix=camera.projectionMatrix,e=matrix.elements;
+    frustum.setFromProjectionMatrix(matrix);
+    const lens=uniforms.lens.value=lastWidth*.5*Math.hypot(e[0],e[4],e[8]);
+    function closest(box){
+      const {min:a,max:b}=box;
+      return e[15]+e[3]*(e[3]>0?a.x:b.x)+e[7]*(e[7]>0?a.y:b.y)+e[11]*(e[11]>0?a.z:b.z);
+    }
+    let first=-1,last=0,slot=0;
+    for(const s of data.stands){
+      if(!frustum.intersectsBox(s.box))continue;
+      if(s.end>s.start){
+        if(first<0)first=s.start;
+        if(s.start>last+12288&&last>first){range(slot++,first,last);first=s.start}
+        last=s.end;
+      }
+      // Prepare the near representation outside its fade band. The far pass
+      // references every same root until the detailed mesh is fully opaque.
+      if(closest(s.box)>lens/.28)continue;
+      if(s.end>s.start){
+        if(!s.meshes)detailedTrees(s);
+        s.used=frame;
+      }
+      for(const cell of s.cells){
+        if(closest(cell.box)>lens/.30||!frustum.intersectsBox(cell.box))continue;
+        if(!cell.meshes)ground(cell);
+        cell.used=frame;
+      }
+    }
+    if(first>=0&&last>first)range(slot++,first,last);
+    for(;slot<batches.length;slot++)batches[slot].visible=false;
+    for(const entry of resident){
+      const visible=entry.used===frame;
+      for(const mesh of entry.meshes)mesh.visible=visible;
+      // Offscreen GPU buffers can be released. The catalogue itself is never evicted.
+      if(!visible&&resident.size>160&&frame-entry.used>60)release(entry);
+    }
+  }
+
   return {
-    render(renderer,matrix,q){
-
-      if(q!==quality){quality=q;queue()}
-      clock.value=motion.matches?0:performance.now()*.0016;
-      camera.projectionMatrix.fromArray(matrix).multiply(world);
-      for(const {mesh,lod,flat} of groups){
-        mesh.material.opacity=Math.min(1,Math.max(0,(map.getZoom()-lod)/1.4))*(mesh===turf?.27:flat?.55:1);
-        mesh.visible=mesh.count>0&&mesh.material.opacity>.01;
+    render(renderer,matrix){
+      if(!data)return;
+      const canvas=renderer.domElement;
+      uniforms.clock.value=motion.matches?0:performance.now()*.0016;
+      uniforms.ratio.value=canvas.width/Math.max(1,canvas.clientWidth);
+      if(lastView!==matrix||lastWidth!==canvas.clientWidth){
+        lastView=matrix;lastWidth=canvas.clientWidth;
+        camera.projectionMatrix.fromArray(matrix).multiply(world);
+        updateView();
       }
       renderer.render(scene,camera);
     },
-    dispose(){worker?.terminate();catalog=null;clearTimeout(settle);clearTimeout(timer);map.off('moveend',settled);map.off('zoom',onZoom);map.off('moveend',queue);map.off('resize',queue);map.off('sourcedata',data);map.off('groundready',queue);soft.dispose();for(const {mesh} of groups){mesh.dispose();mesh.geometry.dispose();mesh.material.dispose()}}
-  }
+    dispose(){
+      disposed=true;worker?.terminate();
+      for(const entry of resident)release(entry);
+      for(const m of batches)m.geometry.dispose();
+      if(buildings){buildings.dispose();buildings.geometry.dispose();buildings.material.dispose()}
+      for(const g of Object.values(shapes))g.dispose();
+      far.dispose();leaf.dispose();soil.dispose();rock.dispose();
+    }
+  };
 }

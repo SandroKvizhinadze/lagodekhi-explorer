@@ -169,7 +169,7 @@ h1 { font-size: clamp(2rem, 3.1vw, 3rem); line-height: 1.15; letter-spacing: -.0
 #cancel:hover{background:#354b46}
 @media(max-height:480px){.trail-card{left:10px;transform:none;width:min(285px,47vw);padding:8px;bottom:25px}.trail-icon{display:none}.trail-details{grid-column:1/-1}}
 
-.place-tag{cursor:pointer;pointer-events:auto}
+.place-tag{z-index:1;cursor:pointer;pointer-events:auto}
 .place-tag:hover{border-color:var(--lime)}
 #fps{position:absolute;top:max(72px,calc(env(safe-area-inset-top) + 67px));left:14px;z-index:3;padding:6px 10px;border:1px solid #77958b60;border-radius:10px;color:#c5d6d0;background:#0b151ae0;font:600 12px/1.25 monospace;font-variant-numeric:tabular-nums}
 #fps[aria-pressed=true]{color:var(--lime);border-color:#a5e56285}

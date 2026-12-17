@@ -1,9 +1,9 @@
-const name = 'lagodekhi-shell-v22';
-const files = ['./region.js?v=22','./life.js?v=22',
-  './index.html','./style.css?v=22','./app.js?v=22','./region.json','./manifest.webmanifest',
+const name = 'lagodekhi-shell-v25';
+const files = ['./tree-catalog.js?v=25','./region.js?v=25','./life.js?v=25',
+  './index.html','./style.css?v=25','./app.js?v=25','./region.json','./manifest.webmanifest',
   './icon.svg','./icon-192.png','./icon-512.png','./vendor/maplibre-gl.js',
   './vendor/maplibre-gl.css','./vendor/georgian.woff2',
-  './sound.js?v=22','./forest.js?v=22','./waterfall.js?v=22','./vendor/three.module.min.js','./vendor/three.core.min.js',
+  './sound.js?v=25','./forest.js?v=25','./waterfall.js?v=25','./vendor/three.module.min.js','./vendor/three.core.min.js',
 ];
 const urls = new Set(files.map((path) => new URL(path, self.registration.scope).href));
 self.addEventListener('install', (event) => {

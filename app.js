@@ -1,3 +1,4 @@
+const terrainExaggeration=1.9;
 const controls = {
   increase: document.querySelector('#zoom-in'),
   decrease: document.querySelector('#zoom-out'),
@@ -84,17 +85,32 @@ function addLabel(map, title, coordinates) {
     .setLngLat(coordinates).addTo(map);
   label.getElement().setAttribute('role','button');
   element.tabIndex=0; element.title='ლაგოდეხის გადიდება';
-  const townZoom=()=>{map.easeTo({center:coordinates,zoom:16.8,duration:motion.matches?0:850})};
+  const townZoom=()=>{
+    map.stop();
+    const target={center:coordinates,zoom:16.8,pitch:40,bearing:0};
+    let active=true;
+    const cancel=()=>{active=false;map.off('movestart',cancel);map.off('idle',align)};
+    function align(){
+      if(!active||map.isMoving())return;
+      cancel();
+      const elevation=map.queryTerrainElevation(coordinates);
+      if(elevation)map.jumpTo({...target,elevation});
+    }
+    map.once('moveend',()=>{
+      map.once('movestart',cancel);
+      map.once('idle',align);
+    });
+    map.easeTo({...target,duration:motion.matches?0:850});
+  };
   element.onclick=townZoom;
   element.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')townZoom()};
   label.getElement().removeAttribute('aria-label');
 }
 
 function placeWaterfall(map, coordinates, choose,area) {
-  const origin = maplibregl.MercatorCoordinate.fromLngLat(coordinates);
+  // Fixed Terrarium sample at the falls. Lower-resolution tiles must not displace it.
+  const origin = maplibregl.MercatorCoordinate.fromLngLat(coordinates,946.145 * terrainExaggeration);
   const unit = origin.meterInMercatorCoordinateUnits();
-  // The water drops from y=2.99 to y=0.32 in the model.
-  const metersPerUnit = 68 / (2.99 - .32);
   const label = document.createElement('button');
   label.type = 'button';
   label.className = 'waterfall-name';
@@ -102,16 +118,14 @@ function placeWaterfall(map, coordinates, choose,area) {
   const stage = map.getContainer();
   stage.append(label);
 
-  area.fallScale=()=>Math.max(1,Math.min(36,22/(512*unit*2**map.getZoom()*68)));
-  function size(){
-    return Math.max(14,512*unit*2**map.getZoom()*area.fallScale()*94);
-  }
-  function project(){
-    const p=map.project(coordinates);
-    label.style.transform='translate3d('+p.x+'px,'+(p.y-size()-7)+'px,0) translate(-50%,-100%)';
-  }
-  project();
-  for(const event of ['groundready','move','resize','terrain','idle'])map.on(event,project);
+  // Only the HTML label and touch target use screen coordinates.
+  let hit;
+  area.projectFalls=(x,y,top,bottom,left,right)=>{
+    hit={x,y,top,bottom,left,right};
+    label.style.transform='translate3d('+x+'px,'+(Math.min(y-12,top)-7)+'px,0) translate(-50%,-100%)';
+  };
+  const p=map.project(coordinates);
+  area.projectFalls(p.x,p.y,p.y,p.y,p.x,p.x);
   label.addEventListener('click',()=>{
     choose();
     const zoom=Math.min(15.95,Math.log2(Math.min(stage.clientHeight*.34,stage.clientWidth*.64)/(512*unit*110)));
@@ -129,11 +143,14 @@ function placeWaterfall(map, coordinates, choose,area) {
     map.once('moveend',()=>requestAnimationFrame(align));
   });
   map.on('click',event=>{
-    const p=map.project(coordinates),h=size();
-    if(Math.abs(event.point.x-p.x)<Math.max(18,h*.58)&&event.point.y>p.y-h&&event.point.y<p.y+Math.max(16,h*.3))label.click();
+    const {x,y}=event.point;
+    const beacon=map.project(coordinates);
+    if(map.getZoom()<14.8&&Math.hypot(x-beacon.x,y-beacon.y)<=18){label.click();return}
+    if(x>=Math.min(hit.left,hit.x-18)&&x<=Math.max(hit.right,hit.x+18)&&
+       y>=Math.min(hit.top,hit.y-18)&&y<=Math.max(hit.bottom,hit.y+18))label.click();
   });
-  import('./waterfall.js?v=22').then(({ mountWaterfall }) => {
-    mountWaterfall(map, origin, unit * metersPerUnit, motion,area);
+  import('./waterfall.js?v=25').then(({ mountWaterfall }) => {
+    mountWaterfall(map,origin,motion,area);
   }).catch((error) => console.warn('3D waterfall unavailable', error));
 }
 
@@ -146,7 +163,7 @@ async function start() {
   const trailBounds = new maplibregl.LngLatBounds(region.falls, region.falls);
   for (const coordinate of region.trail.geometry.coordinates) trailBounds.extend(coordinate);
 
-  const {municipality,terrainCache}=await import('./region.js?v=22');
+  const {municipality,terrainCache}=await import('./region.js?v=25');
   const area=municipality(region);
   const style=mapStyle(region);
   for(const id of ['basemap','elevation','relief'])style.sources[id].bounds=region.bounds.flat();
@@ -204,7 +221,7 @@ async function start() {
     clearTimeout(loadTimeout);
     status.hidden = true;
     setMinimumZoom();
-    map.setTerrain({source:'relief',exaggeration:1.9});
+    map.setTerrain({source:'relief',exaggeration:terrainExaggeration});
     const card=document.querySelector('.trail-card'),cancel=document.querySelector('#cancel');
     const route=visible=>{
       for(const id of ['trail-line','trail-halo','trailhead'])map.setLayoutProperty(id,'visibility',visible?'visible':'none');
@@ -215,7 +232,7 @@ async function start() {
     cancel.onclick=dismiss;
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!card.hidden)dismiss()});
     placeWaterfall(map, region.falls, ()=>{card.hidden=false},area);
-    import('./sound.js?v=22').then(m=>m.soundscape(map,region.falls));
+    import('./sound.js?v=25').then(m=>m.soundscape(map,region.falls));
     addLabel(map, 'ლაგოდეხი', region.town);
     document.querySelector('#route-distance').textContent = new Intl.NumberFormat('ka-GE').format(region.trailLengthKm) + ' კმ · ერთი მიმართულებით';
     for (const button of Object.values(controls)) button.disabled = false;

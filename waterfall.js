@@ -1,20 +1,44 @@
-import {activity} from './life.js?v=22';
-import {woodland} from './forest.js?v=22';
+import {activity} from './life.js?v=25';
+import {woodland} from './forest.js?v=25';
 import {
   AmbientLight, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DirectionalLight,
   DoubleSide, Group, HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  Object3D, Camera, Matrix4, Scene, InstancedMesh, TorusGeometry, WebGLRenderer,
+  Object3D, Camera, Vector3, Matrix4, Scene, InstancedMesh, TorusGeometry, WebGLRenderer,
 } from './vendor/three.module.min.js';
 
-export function mountWaterfall(map, origin, scale, motion,area) {
-  const scene = new Scene();
-  const camera = new Camera();
+export function waterfallTransform(origin){
+  // In the model the water drops from y=2.99 to y=0.32.
+  const scale=origin.meterInMercatorCoordinateUnits()*68/(2.99-.32);
   const basis = new Matrix4()
     .scale({ x: scale, y: -scale, z: scale })
     .multiply(new Matrix4().makeRotationX(Math.PI/2))
     .multiply(new Matrix4().makeRotationY(-.59))
     .multiply(new Matrix4().makeTranslation(0, -.35, -.86));
-  const modelMatrix=new Matrix4();
+  return new Matrix4().makeTranslation(origin.x,origin.y,origin.z).multiply(basis);
+}
+
+export function mountWaterfall(map,origin,motion,area){
+  const scene=new Scene(), camera=new Camera();
+  const modelMatrix=waterfallTransform(origin);
+  const anchor=new Vector3(),pt=new Vector3(),corners=[];
+  for(const x of [-1.9,1.9])for(const y of [0,3.55])for(const z of [-1.4,1.6])corners.push(new Vector3(x,y,z));
+  let inView=false;
+  function projectModel(matrix){
+    const w=canvas.clientWidth*.5,h=canvas.clientHeight*.5;
+    camera.projectionMatrix.fromArray(matrix).multiply(modelMatrix);
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    anchor.set(0,.35,.86).applyMatrix4(camera.projectionMatrix);
+    let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+    for(const v of corners){
+      pt.copy(v).applyMatrix4(camera.projectionMatrix);
+      const x=w*(1+pt.x),y=h*(1-pt.y);
+      left=Math.min(x,left);right=Math.max(x,right);
+      top=Math.min(y,top);bottom=Math.max(y,bottom);
+    }
+    inView=anchor.z<=1&&right>=0&&left<=2*w&&bottom>=0&&top<=2*h;
+    if(inView)area.projectFalls(w*(1+anchor.x),h*(1-anchor.y),top,bottom,left,right);
+    else area.projectFalls(-1000,-1000,-1000,-1000,-1000,-1000);
+  }
   scene.add(new HemisphereLight(0xdaf9ff, 0x343d26, 2.25), new AmbientLight(0xd5edd1, .36));
   const sun = new DirectionalLight(0xffecc7, 2.35);
   sun.position.set(-4, 7, 5);
@@ -200,17 +224,8 @@ export function mountWaterfall(map, origin, scale, motion,area) {
     const q=density[tier];
     forest.render(renderer,matrix,q);
     life.render(renderer,matrix,seconds,q);
-    const z=map.getZoom();
-    if(z>=8){
-      const pos=map.project(origin.toLngLat()),margin=scale*512*2**z*4*area.fallScale();
-      if(pos.x>=-margin&&pos.x<canvas.clientWidth+margin&&pos.y>=-margin&&pos.y<canvas.clientHeight+margin){
-        const h=area.elevation(0,0)*origin.meterInMercatorCoordinateUnits();
-        const factor=area.fallScale();
-        modelMatrix.makeTranslation(origin.x,origin.y,h).scale({x:factor,y:factor,z:factor}).multiply(basis);
-        camera.projectionMatrix.fromArray(matrix).multiply(modelMatrix);
-        camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-        animateWater(seconds);renderer.clearDepth();renderer.render(scene,camera);
-      }
+    if(inView){
+      animateWater(seconds);renderer.clearDepth();renderer.render(scene,camera);
     }
     sample(now);
     if(!motion.matches)request();
@@ -226,6 +241,7 @@ export function mountWaterfall(map, origin, scale, motion,area) {
     id:'ninoskhevi-waterfall',type:'custom',renderingMode:'3d',
     render(gl,options){
       matrix=options.defaultProjectionData.mainMatrix.slice();
+      projectModel(matrix);
       request();
     },
     onRemove(){

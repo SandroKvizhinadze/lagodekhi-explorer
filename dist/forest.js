@@ -1,8 +1,8 @@
 import {DoubleSide,Scene,Camera,Matrix4,InstancedMesh,MeshLambertMaterial,MeshBasicMaterial,Color,Object3D,ConeGeometry,IcosahedronGeometry,PlaneGeometry,CanvasTexture,HemisphereLight,DirectionalLight} from './vendor/three.module.min.js';
 
 // Local axes in metres, x east, y south, z up. Grid keys stay fixed across pans.
-export function woodland(map,origin,motion){
-  const scene=new Scene(),camera=new Camera(),unit=origin.meterInMercatorCoordinateUnits();
+export function woodland(map,origin,motion,area){
+  let quality=1,generatedZoom=-1;const scene=new Scene(),camera=new Camera(),unit=origin.meterInMercatorCoordinateUnits();
   const world=new Matrix4().makeTranslation(origin.x,origin.y,0).scale({x:unit,y:unit,z:unit});
   const light=new DirectionalLight(0xffefc1,2.1);
   light.position.set(-5,-3,7);
@@ -49,11 +49,11 @@ export function woodland(map,origin,motion){
     n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;
   };
   function rebuild(){
-    const z=map.getZoom();
+    const z=map.getZoom();if(z<12.3)return;
     
     const px=512*2**z*unit,center=map.project(origin.toLngLat());
     const W=map.getContainer().clientWidth,H=map.getContainer().clientHeight;
-    const ratio=Math.min(1,1/px);
+    const ratio=Math.min(1,1/px,1100/W,840/H);
     canvas.width=Math.ceil(W*ratio);canvas.height=Math.ceil(H*ratio);
     ctx.scale(ratio,ratio);
     const features=map.queryRenderedFeatures({layers:['landcover','streams','water','roads','buildings','trail-line','outside']});
@@ -72,10 +72,10 @@ export function woodland(map,origin,motion){
         ctx.strokeStyle='black';ctx.lineWidth=Math.max(9,px*(id==='trail-line'?12:16));ctx.lineCap='round';ctx.stroke();
       }else{ctx.fillStyle='black';ctx.fill('evenodd')}
     }
-    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    generatedZoom=z;const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
     for(const {mesh} of groups)mesh.count=0;
     function scatter(step,trees){
-      const stride=2**Math.max(0,Math.ceil(Math.log2((trees?(z<13?14:10):9)/(px*step))));
+      const stride=2**Math.max(0,Math.ceil(Math.log2(((trees?(z<13?15:11):10)/quality)/(px*step))));
       const grid=step*stride;
       for(let i=Math.floor(-center.x/grid);i<=(W-center.x)/grid+1;i++)
       for(let j=Math.floor(-center.y/grid);j<=(H-center.y)/grid+1;j++){
@@ -93,6 +93,8 @@ export function woodland(map,origin,motion){
         const off=4*(Math.floor(sx*ratio)+Math.floor(sy*ratio)*canvas.width);
         const wood=pixels[off+1]>145,land=wood||pixels[off]>145;
         if(!land||(trees&&Math.hypot(x-7,y+26)<31)||(trees&&!wood))continue;
+        const ll=new maplibregl.MercatorCoordinate(origin.x+x*unit,origin.y+y*unit).toLngLat();
+        if(!area.inside(ll.lng,ll.lat))continue;
         const size=rnd(),b=rnd()*6.28;
         if(trees){
           if(size<.14)continue;
@@ -124,22 +126,29 @@ export function woodland(map,origin,motion){
     scatter(10,true);if(z>14)scatter(2.6,false);
     for(const {mesh} of groups){
       mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+      if(mesh.count){mesh.computeBoundingSphere();mesh.frustumCulled=true}
+      for(const [attr,n] of [[mesh.instanceMatrix,16],[mesh.instanceColor,3]])if(attr&&mesh.count){attr.clearUpdateRanges();attr.addUpdateRange(0,mesh.count*n)}
     }
     map.triggerRepaint();
   }
   let timer,settle;
   function settled(){clearTimeout(settle);settle=setTimeout(queue,420)}
-  function queue(){if(!timer)timer=setTimeout(()=>{timer=null;rebuild()},155)}
-  map.on('move',queue);map.on('moveend',settled);map.on('moveend',queue);map.on('resize',queue);
-  function data(e){if(e.sourceId==='basemap'&&(e.sourceDataType==='content'||e.isSourceLoaded||e.tile))queue()}
+  function queue(){if(!timer)timer=setTimeout(()=>{timer=null;if(!map.isMoving())rebuild()},155)}
+  map.on('moveend',settled);map.on('moveend',queue);map.on('resize',queue);
+  function data(e){if(e.sourceId==='basemap'&&e.isSourceLoaded&&!map.isMoving())queue()}
   map.on('sourcedata',data);queue();
   return {
-    render(renderer,matrix){
+    render(renderer,matrix,q){
+      if(map.getZoom()<12.3)return;
+      if(q!==quality){quality=q;queue()}
+      const delta=Math.abs(map.getZoom()-generatedZoom);
+      if(delta>=.85)return;
+      const fade=Math.min(1,(map.getZoom()-12.3)/1.45,(.85-delta)*2.8);
       
       clock.value=motion.matches?0:performance.now()*.0016;
       camera.projectionMatrix.fromArray(matrix).multiply(world);
       for(const {mesh,lod,flat} of groups){
-        mesh.material.opacity=Math.min(1,Math.max(0,(map.getZoom()-lod)/1.4))*(mesh===turf?.27:flat?.55:1);
+        mesh.material.opacity=fade*Math.min(1,Math.max(0,(map.getZoom()-lod)/1.4))*(mesh===turf?.27:flat?.55:1);
         mesh.visible=mesh.count>0&&mesh.material.opacity>.01;
       }
       renderer.render(scene,camera);

@@ -1,11 +1,12 @@
-import {woodland} from './forest.js?v=12';
+import {activity} from './life.js?v=14';
+import {woodland} from './forest.js?v=14';
 import {
   AmbientLight, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DirectionalLight,
   DoubleSide, Group, HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   Object3D, Camera, Matrix4, Scene, InstancedMesh, TorusGeometry, WebGLRenderer,
 } from './vendor/three.module.min.js';
 
-export function mountWaterfall(map, origin, scale, motion) {
+export function mountWaterfall(map, origin, scale, motion,area) {
   const scene = new Scene();
   const camera = new Camera();
   const modelMatrix = new Matrix4().makeTranslation(origin.x, origin.y, origin.z)
@@ -140,52 +141,81 @@ export function mountWaterfall(map, origin, scale, motion) {
     }
   }
 
-  const forest=woodland(map,origin,motion);let renderer;
-  let timer;
-  let inView = false;
-  const location = origin.toLngLat();
-  function schedule() {
-    clearInterval(timer);
-    if (inView && !motion.matches && !document.hidden) {
-      timer = setInterval(() => map.triggerRepaint(), 1000 / (map.getZoom()<13?10:30));
-    }
+
+  const forest=woodland(map,origin,motion,area),life=activity(map,origin,area);
+  const canvas=document.createElement('canvas');
+  canvas.className='living';canvas.setAttribute('aria-hidden','true');
+  map.getCanvasContainer().append(canvas);
+  const renderer=new WebGLRenderer({canvas,alpha:true,antialias:false,powerPreference:'high-performance'});
+  renderer.autoClear=false;
+  const caps=[.65,.82,1,1.25,1.5],density=[.48,.6,.75,.88,1];
+  let tier=3,matrix=null,frame=0,frames=0,started=0,last=0,fast=0;
+  const counter=document.querySelector('#fps');
+  let show=localStorage.getItem('fps')==='1';
+  function display(rate){
+    counter.setAttribute('aria-pressed',String(show));
+    counter.textContent=show?(rate??'··')+' FPS':'FPS';
+    counter.dataset.low=String(show&&rate!=null&&rate<40);
   }
-  function updateVisibility() {
-    const visible = map.getZoom()>=6;
-    if (visible !== inView) {
-      inView = visible;
-      schedule();
-    }
+  display();counter.onclick=()=>{show=!show;localStorage.setItem('fps',show?'1':'0');display();request()};
+  function resize(){
+    const {clientWidth:w,clientHeight:h}=map.getContainer();
+    const ratio=Math.min(devicePixelRatio,caps[tier],Math.sqrt(2200000/(w*h)));
+    renderer.setSize(Math.max(1,Math.floor(w*ratio)),Math.max(1,Math.floor(h*ratio)),false);
+    request();
   }
+  function sample(now){
+    if(!started){started=now;frames=0}
+    last=now;
+    if(now-started>=1000){
+      const rate=Math.round(frames*1000/(now-started));
+      display(rate);frames=0;started=now;
+      fast=rate>54?fast+1:0;
+      if(rate<43&&tier>0){tier--;resize()}
+      else if(fast>=6&&tier<4){fast=0;tier++;resize()}
+    }
+    frames++;
+  }
+  function request(){if(!frame&&!document.hidden)frame=requestAnimationFrame(draw)}
+  function draw(now){
+    frame=0;
+    if(!matrix||document.hidden)return;
+    const seconds=motion.matches?0:now*.001;
+    renderer.clear();
+    const q=density[tier];
+    forest.render(renderer,matrix,q);
+    life.render(renderer,matrix,seconds,q);
+    const z=map.getZoom();
+    if(z>=12){
+      const pos=map.project(origin.toLngLat()),margin=scale*512*2**z*4;
+      if(pos.x>=-margin&&pos.x<canvas.clientWidth+margin&&pos.y>=-margin&&pos.y<canvas.clientHeight+margin){
+        camera.projectionMatrix.fromArray(matrix).multiply(modelMatrix);
+        camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+        animateWater(seconds);renderer.clearDepth();renderer.render(scene,camera);
+      }
+    }
+    sample(now);
+    if(!motion.matches)request();
+  }
+  function resume(){started=0;request()}
+  map.on('resize',resize);
+  document.addEventListener('visibilitychange',resume);
+  motion.addEventListener('change',resume);
+  resize();
+  // MapLibre owns terrain and map tiles. The independent transparent surface
+  // reuses its projection while the camera is still, avoiding a full map repaint.
   map.addLayer({
-    id: 'ninoskhevi-waterfall',
-    type: 'custom',
-    renderingMode: '3d',
-    onAdd(map, gl) {
-      renderer = new WebGLRenderer({ canvas: map.getCanvas(), context: gl });
-      renderer.autoClear = false;
-      map.on('move', updateVisibility);map.on('zoomend',schedule);
-      document.addEventListener('visibilitychange', schedule);
-      motion.addEventListener('change', schedule);
-      updateVisibility();
+    id:'ninoskhevi-waterfall',type:'custom',renderingMode:'3d',
+    render(gl,options){
+      matrix=options.defaultProjectionData.mainMatrix.slice();
+      request();
     },
-    render(gl, options) {
-      camera.projectionMatrix.fromArray(options.defaultProjectionData.mainMatrix).multiply(modelMatrix);
-      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-      animateWater(motion.matches ? 0 : performance.now() / 1000);
-      renderer.resetState();renderer.clearDepth();
-      forest.render(renderer,options.defaultProjectionData.mainMatrix);renderer.clearDepth();renderer.render(scene, camera);
-    },
-    onRemove() {
-      clearInterval(timer);
-      map.off('move', updateVisibility);map.off('zoomend',schedule);
-      document.removeEventListener('visibilitychange', schedule);
-      motion.removeEventListener('change', schedule);
-      scene.traverse((object) => {
-        object.geometry?.dispose();
-        object.material?.dispose();
-      });
-      forest.dispose();renderer.dispose();
-    },
+    onRemove(){
+      cancelAnimationFrame(frame);map.off('resize',resize);
+      document.removeEventListener('visibilitychange',resume);
+      motion.removeEventListener('change',resume);
+      scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});
+      life.dispose();forest.dispose();renderer.dispose();canvas.remove();
+    }
   });
 }

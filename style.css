@@ -80,50 +80,6 @@ h1 { font-size: clamp(2rem, 3.1vw, 3rem); line-height: 1.15; letter-spacing: -.0
 .maplibregl-ctrl-attrib a { color: #e0e8df !important; }
 .maplibregl-ctrl-attrib-button { filter: invert(1); }
 .maplibregl-ctrl-scale { background: #151a1acc !important; border-color: #a7b6ad !important; color: #e4ece3 !important; }
-.mystery-marker {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 2;
-  width: 48px;
-  height: 54px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  touch-action: manipulation;
-}
-.mystery-marker::before {
-  content: "";
-  position: absolute;
-  inset: -7px -10px -4px;
-  pointer-events: none;
-  background: radial-gradient(ellipse, #ffda5499 0%, #ffac2459 36%, #ff9b101a 56%, transparent 71%);
-  animation: mystery-glow 3.2s ease-in-out infinite alternate;
-}
-.mystery-marker svg { position: relative; overflow: visible; stroke: none; pointer-events: none; }
-.mystery-glyph {
-  stroke: #462904;
-  filter: drop-shadow(0 2px 1px #160e05a8) drop-shadow(0 0 4px #ffd033);
-  animation: mystery-float 3.2s ease-in-out infinite alternate;
-}
-.mystery-marker:is(:hover,:focus-visible) .mystery-glyph {
-  filter: drop-shadow(0 2px 1px #160e05) drop-shadow(0 0 6px #fff3a6);
-}
-.mystery-dust { animation: mystery-drift 3.2s ease-in-out infinite; }
-@keyframes mystery-glow {
-  from { opacity: .66; transform: scale(.9); }
-  to { opacity: 1; transform: scale(1.13); }
-}
-@keyframes mystery-float { from { transform: translateY(2px); } to { transform: translateY(-2px); } }
-@keyframes mystery-drift {
-  0% { opacity: 0; transform: translateY(6px); }
-  38%, 65% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(-8px); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .mystery-marker::before, .mystery-glyph, .mystery-dust { animation: none; }
-}
 .place-tag { padding: 4px 8px; white-space: nowrap; background: #111917e8; color: #e3e9df; border: 1px solid #56634e; border-radius: 7px; font-size: .78rem; pointer-events: none; }
 
 @media (max-width: 780px) {
@@ -302,3 +258,11 @@ background:linear-gradient(100deg,#8756a221,#74587c12);border:1px solid #be8bdb2
 .narrator .turn[aria-pressed=true]{color:var(--sound)}
 .narrator .voice-close{min-width:25px;color:#c5bfcd}
 @media(max-width:380px),(max-height:480px){.story .narrator{gap:6px;padding:7px}}
+
+.quest-marker.mystery-marker{color:#fff8d6}
+.mystery-marker::before{content:"";position:absolute;inset:3px;border-radius:50%;background:radial-gradient(circle,#ffc443bd 0%,#ffc1375e 35%,#ffa31c00 71%);pointer-events:none}
+.mystery-marker svg{filter:drop-shadow(0 .8px 1.25px #603009bd);animation:glimmer 5.4s ease-in-out infinite}
+@keyframes glimmer{0%,100%{transform:translateY(-1px)}50%{transform:translateY(1px)}}
+#festival{color:#9be7b3}#vineyard{color:#d6a2ff}
+@media(prefers-reduced-motion:reduce){.mystery-marker svg{animation:none}}
+@media(max-height:570px){.map-tools{gap:4px;top:9px}.map-tools .map-button{height:36px;width:36px}}

@@ -1,3 +1,36 @@
+import {wildSounds} from './wildsounds.js?v=39';
+import {habitatAt} from './world-data.js?v=39';
+import {festivalSite} from './festival.js?v=39';
+
+export function localMix(area,center,zoom){
+  if(zoom<12.5||!area.local)return {kind:'',level:0};
+  const [x,y]=area.local(center),[a,b]=area.local(festivalSite);
+  const spread=Math.min(1,(zoom-12.5)/3.15);
+  const party=Math.hypot(x-a,y-b);
+  if(party<126)return {kind:'party',level:spread*Math.min(1,(126-party)/94)};
+  const data=area.world;
+  if(!data?.valley)return {kind:'',level:0};
+  let stream=Infinity,woods=0,dense=0,village=0,fields=0,closest=Infinity;
+  for(let i=-7;i<=7;i++)for(let j=-7;j<=7;j++){
+    const code=habitatAt(data,x+i*8,y+j*8),d=i*i+j*j;
+    if(code===5||code===10)stream=Math.min(stream,d);
+    if(d>42)continue;
+    if(code===2){woods++;closest=Math.min(closest,d)}
+    if(code===4||code===8)village++;
+    if(code===3||code===6)fields++;
+  }
+  if(stream<42)return {kind:'stream',level:spread*(1-Math.sqrt(stream)*.118)};
+  if(woods>51){
+    for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++)
+      if(habitatAt(data,x+i*53,y+j*53)===2)dense++;
+  }
+  if(woods>92&&dense>=39)return {kind:'wild',level:spread*.88};
+  if(village>32)return {kind:'village',level:spread*Math.min(.94,village/71)};
+  if(fields>42)return {kind:'field',level:spread*Math.min(.88,fields/90)};
+  if(closest<32)return {kind:'birds',level:spread*(1-Math.sqrt(closest)/6)};
+  return {kind:'',level:0};
+}
+
 // Each site selects one sound habitat. The same mix is used during an orbit.
 export function habitat(places,center,zoom){
   let kind='',level=0,point;
@@ -17,7 +50,7 @@ export function soundscape(map,falls,area){
     point:maplibregl.LngLat.convert(q.ll),
     kind:q.id==='lake'?'lake':['ninoskhevi','rocho'].includes(q.id)?'falls':'birds'
   }));
-  let ctx,noise,master,pan,timer,active='',muted=localStorage.getItem('falls-muted')==='1';
+  let extra,ctx,noise,master,pan,timer,active='',muted=localStorage.getItem('falls-muted')==='1';
   const channels={};
   const random=(a,b)=>a+(b-a)*Math.random();
   function layer(bus,hz,level,rate,depth,q=.6){
@@ -46,6 +79,7 @@ export function soundscape(map,falls,area){
   function accents(){
     if(!active||!ctx||ctx.state!=='running')return;
     const t=ctx.currentTime+.05,side=random(-.72,.72);
+    if(active!=='birds'&&active!=='lake'){const delay=extra(active);if(delay)timer=setTimeout(accents,delay);return}
     if(active==='birds'){
       const base=random(1450,2460),speed=random(.75,1.23);
       const phrase=Math.random()<.5?
@@ -79,9 +113,10 @@ export function soundscape(map,falls,area){
       const data=noise.getChannelData(c);
       for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
     }
-    for(const key of ['lake','birds','falls']){
+    for(const key of ['lake','birds','falls','party','wild','stream','village','field']){
       const bus=channels[key]=ctx.createGain();bus.gain.value=0;bus.connect(master);
     }
+    extra=wildSounds(ctx,noise,channels,layer,voice);
     for(const [hz,level,rate] of [[145,.52,.12],[750,.24,.27],[4100,.085,.39]])
       layer(channels.falls,hz,level,rate,.11);
     // Two slow swells and a fine, irregular shoreline wash.
@@ -96,6 +131,10 @@ export function soundscape(map,falls,area){
   function update(){
     if(!ctx)return;
     let {kind,level,point}=habitat(places,map.getCenter(),map.getZoom());
+    if(level<.095){
+      const local=localMix(area,map.getCenter(),map.getZoom());
+      if(local.level>level){kind=local.kind;level=local.level;point=map.getCenter()}
+    }
     if(muted||document.hidden){kind='';level=0}
     if(area.narrating)level*=.15;
     const t=ctx.currentTime;
@@ -111,7 +150,7 @@ export function soundscape(map,falls,area){
     const next=level>.003?kind:'';
     if(next!==active){
       clearTimeout(timer);active=next;
-      if(next==='birds'||next==='lake')timer=setTimeout(accents,200);
+      if(next&&next!=='falls')timer=setTimeout(accents,200);
     }
     if(pan&&point&&level){
       const x=Math.max(-.72,Math.min(.72,(map.project(point).x/map.getContainer().clientWidth-.5)*1.25));

@@ -1,7 +1,10 @@
-import {visibility} from './visibility.js?v=38';
-import {landmarks} from './landmarks.js?v=38';
-import {activity} from './life.js?v=38';
-import {woodland} from './forest.js?v=38';
+import {sky} from './sky.js?v=39';
+import {festival} from './festival.js?v=39';
+import {countryside} from './countryside.js?v=39';
+import {visibility} from './visibility.js?v=39';
+import {landmarks} from './landmarks.js?v=39';
+import {activity} from './life.js?v=39';
+import {woodland} from './forest.js?v=39';
 import {
   AmbientLight, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DirectionalLight,
   DoubleSide, Group, HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
@@ -201,6 +204,10 @@ export function mountWaterfall(map,origin,motion,area){
 
 
   const forest=woodland(map,origin,motion,area),life=activity(map,origin,area);
+  const flying=sky(map,area,motion),holiday=festival(map,area,motion);
+  const valley=countryside(map,area,forest.surface);
+  const localCamera=new Camera(),metre=origin.meterInMercatorCoordinateUnits();
+  const localToMap=new Matrix4().makeTranslation(origin.x,origin.y,0).scale({x:metre,y:metre,z:metre});
   const canvas=map.getCanvas();
   let renderer,occlusion,refresh=true;
   const legend=landmarks(map,area,canvas);
@@ -251,6 +258,10 @@ export function mountWaterfall(map,origin,motion,area){
         width=canvas.width;height=canvas.height;
         if(moved)matrix=next.slice();
         refresh=false;
+        localCamera.projectionMatrix.fromArray(matrix).multiply(localToMap);
+        const center=map.getCenter(),[cx,cy]=area.local(center),p=localCamera.projectionMatrix.elements;
+        const h=map.getCameraTargetElevation()*maplibregl.MercatorCoordinate.fromLngLat(center).meterInMercatorCoordinateUnits()/metre;
+        area.altitude=Math.abs(p[3]*cx+p[7]*cy+p[11]*h+p[15])/Math.hypot(p[3],p[7],p[11]);
         projectModel(matrix);
         legend.project(matrix);
       }
@@ -258,9 +269,12 @@ export function mountWaterfall(map,origin,motion,area){
       renderer.setViewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
       occlusion.begin(moved,map.getZoom()<11);
       forest.render(renderer,matrix);
+      valley.render(renderer,localCamera,seconds);
+      holiday.render(renderer,localCamera,seconds);
       life.render(renderer,matrix,seconds,density[tier]);
       legend.render(renderer,seconds,occlusion);
       if(inView){animateWater(seconds);occlusion.draw(renderer,scene,camera,area,span)}
+      flying.render(renderer,localCamera,seconds);
       refresh=occlusion.changed();
       legend.drawLights(renderer,seconds);
       sample(now);
@@ -271,6 +285,7 @@ export function mountWaterfall(map,origin,motion,area){
       motion.removeEventListener('change',resume);
       scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose()});
       map.off("groundready",occlusion.invalidate);
+      flying.dispose();holiday.dispose();valley.dispose();
       occlusion.dispose();legend.dispose();life.dispose();forest.dispose();renderer.dispose();
     }
   });

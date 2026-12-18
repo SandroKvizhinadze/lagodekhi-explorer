@@ -1,4 +1,5 @@
-import {createQuests} from './quests.js?v=36';
+import {story} from './stories.js?v=37';
+import {createQuests} from './quests.js?v=37';
 const terrainExaggeration=1.9;
 const controls = {
   increase: document.querySelector('#zoom-in'),
@@ -178,7 +179,7 @@ function placeWaterfall(map, coordinates, choose,area) {
     if(x>=Math.min(hit.left,hit.x-18)&&x<=Math.max(hit.right,hit.x+18)&&
        y>=Math.min(hit.top,hit.y-18)&&y<=Math.max(hit.bottom,hit.y+18))selectFalls();
   });
-  import('./waterfall.js?v=36').then(({ mountWaterfall }) => {
+  import('./waterfall.js?v=37').then(({ mountWaterfall }) => {
     mountWaterfall(map,origin,motion,area);
   }).catch((error) => console.warn('3D waterfall unavailable', error));
   return label;
@@ -266,12 +267,13 @@ async function start() {
       controls.trail.textContent=visible?'ბილიკის ნახვა':'წავიდეთ';
       cancel.textContent=visible?'ბილიკის დამალვა':'ახლა არა';
     };
-    const resetBase=()=>{route(false);card.hidden=true;marker.setAttribute('aria-expanded','false')};
+    const baseAudio=story(card);
+    const resetBase=()=>{baseAudio.stop();route(false);card.hidden=true;marker.setAttribute('aria-expanded','false')};
     const quests=createQuests(map,area,region,tiers,motion,resetBase);
     const dismiss=()=>{quests.hide();resetBase();fit(bounds)};
     cancel.onclick=dismiss;
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!card.hidden)dismiss()});
-    const marker=placeWaterfall(map, region.falls, ()=>{quests.hide();card.hidden=false},area);
+    const marker=placeWaterfall(map, region.falls, ()=>{quests.hide();baseAudio.show("ninoskhevi");card.hidden=false},area);
     import('./sound.js?v=27').then(m=>m.soundscape(map,region.falls));
     addLabel(map, 'ლაგოდეხი', region.town);
     document.querySelector('#route-distance').textContent = new Intl.NumberFormat('ka-GE').format(region.trailLengthKm) + ' კმ · ერთი მიმართულებით';

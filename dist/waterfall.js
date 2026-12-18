@@ -6,6 +6,31 @@ import {
   Object3D, Camera, Vector3, Matrix4, Scene, InstancedMesh, TorusGeometry, WebGLRenderer,
 } from './vendor/three.module.min.js';
 
+const curtain = [
+  [-.42,2.99,-.57, .48,2.99,-.57],
+  [-.46,2.83,-.02, .50,2.84,-.02],
+  [-.42,2.42,.18, .46,2.40,.18],
+  [-.39,1.55,.33, .42,1.55,.33],
+  [-.38,.67,.67, .40,.67,.67],
+  [-.62,.32,.92, .55,.32,.92],
+];
+
+// The marker and the rendered water share the same geometry and perspective.
+export function projectCrest(projection,halfWidth,halfHeight,point=new Vector3()){
+  const lip=curtain[0],foot=curtain.at(-1);
+  point.set((lip[0]+lip[3])/2,lip[1],lip[2]).applyMatrix4(projection);
+  const x=halfWidth*(1+point.x),y=halfHeight*(1-point.y);
+  function distanceTo(a,b,c){
+    point.set(a,b,c).applyMatrix4(projection);
+    return Math.hypot(x-halfWidth*(1+point.x),y-halfHeight*(1-point.y));
+  }
+  // Looking up the gorge can foreshorten the cascade. Its width still counts.
+  const length=distanceTo((foot[0]+foot[3])/2,foot[1],foot[2]);
+  const width=2*distanceTo(lip[0],lip[1],lip[2]);
+  const t=Math.max(0,Math.min(1,(Math.max(length,2*width)-12)/14));
+  return {x,y,opacity:1-t*t*(3-2*t)};
+}
+
 export function waterfallTransform(origin){
   // In the model the water drops from y=2.99 to y=0.32.
   const scale=origin.meterInMercatorCoordinateUnits()*68/(2.99-.32);
@@ -36,7 +61,8 @@ export function mountWaterfall(map,origin,motion,area){
       top=Math.min(y,top);bottom=Math.max(y,bottom);
     }
     inView=anchor.z<=1&&right>=0&&left<=2*w&&bottom>=0&&top<=2*h;
-    if(inView)area.projectFalls(w*(1+anchor.x),h*(1-anchor.y),top,bottom,left,right);
+    if(inView)area.projectFalls(w*(1+anchor.x),h*(1-anchor.y),top,bottom,left,right,
+      projectCrest(camera.projectionMatrix,w,h,pt));
     else area.projectFalls(-1000,-1000,-1000,-1000,-1000,-1000);
   }
   scene.add(new HemisphereLight(0xdaf9ff, 0x343d26, 2.25), new AmbientLight(0xd5edd1, .36));
@@ -120,14 +146,6 @@ export function mountWaterfall(map,origin,motion,area){
   }
 
   const waterfall = new BufferGeometry();
-  const curtain = [
-    [-.42,2.99,-.57, .48,2.99,-.57],
-    [-.46,2.83,-.02, .50,2.84,-.02],
-    [-.42,2.42,.18, .46,2.40,.18],
-    [-.39,1.55,.33, .42,1.55,.33],
-    [-.38,.67,.67, .40,.67,.67],
-    [-.62,.32,.92, .55,.32,.92],
-  ];
   waterfall.setAttribute('position', new BufferAttribute(new Float32Array(curtain.flat()), 3));
   const faces = [];
   for (let t = 0; t < curtain.length - 1; t += 1) {

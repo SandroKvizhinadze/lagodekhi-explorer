@@ -135,3 +135,29 @@ for(const z of [7,10,11,13.5,15.95,18,19,10,7]){
   assert.ok(model.equals(initial));
 }
 console.log('Waterfall anchor and physical height unchanged at zooms 7 through 19');
+
+import {projectCrest} from './dist/waterfall.js';
+for(const [w,h] of [[390,805],[1280,720]]){
+  for(const rotation of [0,.7,1.8,3.15]){
+    let last=1,partial=false;
+    for(const zoom of [10,12,13,13.5,14,14.5,15,15.95,17]){
+      const factor=512*2**zoom;
+      const projection=new Matrix4().makeScale(factor*2/w,-factor*2/h,1)
+        .multiply(new Matrix4().makeRotationX(.6))
+        .multiply(new Matrix4().makeRotationZ(rotation))
+        .multiply(new Matrix4().makeTranslation(-origin.x,-origin.y,-origin.z))
+        .multiply(model);
+      const mark=projectCrest(projection,w/2,h/2);
+      const lip=new Vector3(.03,2.99,-.57).applyMatrix4(projection);
+      assert.ok(Math.abs(mark.x-w*(1+lip.x)/2)<1e-7);
+      assert.ok(Math.abs(mark.y-h*(1-lip.y)/2)<1e-7);
+      if(zoom===10)assert.equal(mark.opacity,1);
+      if(zoom>=15.95)assert.equal(mark.opacity,0);
+      assert.ok(mark.opacity<=last);
+      if(mark.opacity>0&&mark.opacity<1)partial=true;
+      last=mark.opacity;
+    }
+    assert.ok(partial);
+  }
+}
+console.log('Question mark tracks the crest and fades to zero at close range across camera bearings.');

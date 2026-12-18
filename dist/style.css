@@ -271,3 +271,13 @@ background:linear-gradient(100deg,#8756a221,#74587c12);border:1px solid #be8bdb2
 
 .q-route[aria-pressed=true]{font-size:.75rem}
 .q-route[aria-pressed=true] svg{display:none}
+
+.story{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1;align-items:center;margin-top:8px;--sound:#e3bbff}
+.trail-card .story{--sound:#cbf889;margin:0}
+.story button{min-height:40px;border-radius:12px;border:1px solid color-mix(in srgb,var(--sound) 25%,transparent);display:flex;align-items:center;justify-content:center;gap:8px;font-size:.82rem;background:color-mix(in srgb,var(--sound) 7%,transparent);color:var(--sound)}
+.story button:hover{background:color-mix(in srgb,var(--sound) 15%,transparent)}
+.story svg{width:18px;height:18px}
+.story .listen,.story audio{flex:1;min-width:0}
+.story .replace{width:42px}
+.story audio{height:40px;color-scheme:dark}
+.story small{width:100%;color:#f0e7f7;font-size:.76rem;text-align:center}

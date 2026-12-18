@@ -1,5 +1,5 @@
 import {Points,BufferGeometry,BufferAttribute,DynamicDrawUsage,ShaderMaterial,AdditiveBlending,Camera,Scene,Raycaster,Matrix4,Vector3} from './vendor/three.module.min.js';
-import {artMaterials,build} from './dioramas.js?v=36';
+import {artMaterials,build} from './dioramas.js?v=37';
 
 export function transform(origin){
   const unit=origin.meterInMercatorCoordinateUnits();

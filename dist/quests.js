@@ -1,3 +1,4 @@
+import {story} from './stories.js?v=37';
 // The marker order matches the DEM and OSM snapshot in treks.json.
 export const places=[
   {id:'lake',title:'შავკლდის ტბა',name:'Black Rock Lake',top:58,span:480,icon:'M2 14l7-10 6 8 3-4 4 6M6 9l3 1 2-2M3 17q2 2 5 0t5 0t5 0t4 0M5 21h14'},
@@ -85,6 +86,7 @@ export function createQuests(map,area,region,data,motion,resetBase){
   const stage=map.getContainer(),card=makeCard(),$=s=>card.querySelector(s);
   const routeButton=$('.q-route'),check=$('.q-check'),note=$('.q-note');
   const list=data.map((item,i)=>({...item,...places[i],index:i}));
+  const recording=story(card);
   let selected=null,showing=false,serial=0;
   const original=region.trail.geometry.coordinates;
   function setSource(track){
@@ -102,7 +104,7 @@ export function createQuests(map,area,region,data,motion,resetBase){
     if(!selected)return;
     serial++;unpin();selected.el.setAttribute('aria-expanded','false');
     route(false);setSource(original);
-    selected=null;card.hidden=true;
+    recording.stop();selected=null;card.hidden=true;
     map.setPaintProperty('trail-line','line-color','#dcfa91');
   }
   function state(q){
@@ -167,7 +169,7 @@ export function createQuests(map,area,region,data,motion,resetBase){
     map.fitBounds(box,{padding,pitch:0,bearing:0,linear:true,duration:motion.matches?0:800,maxZoom:15});
   }
   function open(q){
-    hide();resetBase();selected=q;
+    hide();resetBase();selected=q;recording.show(q.id);
     q.el.setAttribute('aria-expanded','true');
     card.hidden=false;
     $('.quest-icon').innerHTML=svg(q.icon);

@@ -1,4 +1,4 @@
-import {landmarks} from './landmarks.js?v=36';
+import {landmarks} from './landmarks.js?v=37';
 import {activity} from './life.js?v=27';
 import {woodland} from './forest.js?v=27';
 import {

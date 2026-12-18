@@ -1,5 +1,5 @@
-import {Camera,Scene,Raycaster,Matrix4,Vector3} from './vendor/three.module.min.js';
-import {artMaterials,build} from './dioramas.js?v=34';
+import {Points,BufferGeometry,BufferAttribute,DynamicDrawUsage,ShaderMaterial,AdditiveBlending,Camera,Scene,Raycaster,Matrix4,Vector3} from './vendor/three.module.min.js';
+import {artMaterials,build} from './dioramas.js?v=36';
 
 export function transform(origin){
   const unit=origin.meterInMercatorCoordinateUnits();
@@ -7,9 +7,67 @@ export function transform(origin){
     .scale({x:unit,y:-unit,z:unit}).multiply(new Matrix4().makeRotationX(Math.PI/2));
 }
 
+// Screen-space point sprites share one material and one draw call. The map
+// renders into a transparent canvas, so fade both the light and its alpha.
+export function markerLights(quests){
+  const scene=new Scene(),camera=new Camera();
+  const geometry=new BufferGeometry();
+  const centers=new BufferAttribute(new Float32Array(quests.length*3),3).setUsage(DynamicDrawUsage);
+  const intensity=new BufferAttribute(new Float32Array(quests.length),1).setUsage(DynamicDrawUsage);
+  geometry.setAttribute('position',centers);
+  geometry.setAttribute('intensity',intensity);
+  const material=new ShaderMaterial({
+    transparent:true,blending:AdditiveBlending,depthTest:false,depthWrite:false,
+    vertexShader:`
+      attribute float intensity;
+      varying float strength;
+      void main(){
+        strength=intensity;
+        gl_Position=vec4(position.xy,0.,1.);
+        gl_PointSize=position.z;
+      }`,
+    fragmentShader:`
+      varying float strength;
+      void main(){
+        vec2 p=gl_PointCoord*2.-1.;
+        float r2=dot(p,p);
+        float falloff=exp(-3.85*r2)*(1.-smoothstep(.45,1.,r2));
+        vec3 violet=mix(vec3(.75294,.51765,.98824),vec3(.57647,.2,.91765),smoothstep(0.,.42,r2));
+        vec3 light=strength<0.?vec3(.46,.92,.52):violet;
+        gl_FragColor=vec4(light,falloff*abs(strength));
+      }`
+  });
+  const points=new Points(geometry,material);
+  points.frustumCulled=false;
+  scene.add(points);
+  return {
+    render(renderer,seconds,w,h){
+      if(!w||!h)return;
+      const ratio=renderer.domElement.width/(2*w);
+      let n=0;
+      for(const q of quests){
+        if(q.el.hidden)continue;
+        const phase=q.index*1.26;
+        const dy=1.1*Math.sin(seconds*1.04+phase);
+        const pulse=.74+.075*Math.sin(seconds*.88+phase);
+        // The glyph and glow share this clock, including reduced-motion mode.
+        q.el.firstElementChild.style.translate='0 '+dy.toFixed(2)+'px';
+        centers.setXYZ(n,q.orbX/w-1,1-(q.orbY+dy)/h,q.diameter*ratio);
+        intensity.setX(n++,q.date?-.54*pulse:pulse);
+      }
+      if(!n)return;
+      geometry.setDrawRange(0,n);
+      centers.needsUpdate=intensity.needsUpdate=true;
+      renderer.render(scene,camera);
+    },
+    dispose(){geometry.dispose();material.dispose()}
+  };
+}
+
 // One projection per location, only recomputed when MapLibre actually draws.
 // All landmarks reuse the existing renderer and the same four materials.
 export function landmarks(map,area,canvas){
+  const lights=markerLights(area.quests);
   const materials=artMaterials(),ray=new Raycaster(),pt=new Vector3();
   const models=area.quests.map((q,id)=>{
     const origin=maplibregl.MercatorCoordinate.fromLngLat(q.ll,q.elevation*area.exaggeration);
@@ -79,7 +137,9 @@ export function landmarks(map,area,canvas){
         renderer.render(scene,camera);
       }
     },
+    drawLights(renderer,seconds){lights.render(renderer,seconds,w,h)},
     dispose(){
+      lights.dispose();
       map.off('click',clicked);
       for(const m of models)for(const mesh of m.group.children){
         mesh.geometry.dispose();if(mesh.isInstancedMesh)mesh.dispose();

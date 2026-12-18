@@ -1,4 +1,4 @@
-import {landmarks} from './landmarks.js?v=34';
+import {landmarks} from './landmarks.js?v=36';
 import {activity} from './life.js?v=27';
 import {woodland} from './forest.js?v=27';
 import {
@@ -248,6 +248,7 @@ export function mountWaterfall(map,origin,motion,area){
     if(inView){
       animateWater(seconds);renderer.clearDepth();renderer.render(scene,camera);
     }
+    legend.drawLights(renderer,seconds);
     sample(now);
     if(!motion.matches)request();
   }

@@ -1,7 +1,7 @@
-import {festivalSite} from './festival.js?v=39';
-import {prepareFoundations} from './foundations.js?v=39';
-import {story} from './stories.js?v=39';
-import {createQuests} from './quests.js?v=39';
+import {festivalSite} from './festival.js?v=40';
+import {prepareFoundations} from './foundations.js?v=40';
+import {story} from './stories.js?v=40';
+import {createQuests} from './quests.js?v=40';
 const terrainExaggeration=1.9;
 const controls = {
   increase: document.querySelector('#zoom-in'),
@@ -167,7 +167,7 @@ function placeWaterfall(map, coordinates, choose,area) {
     if(x>=Math.min(hit.left,hit.x-18)&&x<=Math.max(hit.right,hit.x+18)&&
        y>=Math.min(hit.top,hit.y-18)&&y<=Math.max(hit.bottom,hit.y+18))selectFalls();
   });
-  import('./waterfall.js?v=39').then(({ mountWaterfall }) => {
+  import('./waterfall.js?v=40').then(({ mountWaterfall }) => {
     mountWaterfall(map,origin,motion,area);
   }).catch((error) => console.warn('3D waterfall unavailable', error));
   return label;
@@ -246,7 +246,7 @@ async function start() {
   });
   terrainCache(map,maplibregl.MercatorCoordinate.fromLngLat(region.falls),area);
   map.addControl(new maplibregl.NavigationControl({showZoom:false,visualizePitch:true}),'bottom-right');
-  map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+  map.addControl(new maplibregl.AttributionControl({ compact:true, customAttribution:'<a href="./audio-credits.txt" target="_blank" rel="noopener">აუდიო</a>' }), 'bottom-right');
   map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: 'metric' }), 'bottom-left');
 
   const duration = () => motion.matches ? 0 : 700;
@@ -293,7 +293,7 @@ async function start() {
     cancel.onclick=dismiss;
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!card.hidden)dismiss()});
     const marker=placeWaterfall(map, region.falls, ()=>{quests.hide();baseAudio.show("ninoskhevi",{id:'ninoskhevi',ll:region.falls,span:150,elevation:946.145},()=>route(false));card.hidden=false},area);
-    import('./sound.js?v=39').then(m=>m.soundscape(map,region.falls,area));
+    import('./sound.js?v=40').then(m=>m.soundscape(map,region.falls,area));
     addLabel(map, 'ლაგოდეხი', region.town);
     for(const [id,center,zoom,pitch,bearing] of [
       ['festival',festivalSite,19,52,-12],

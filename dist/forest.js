@@ -1,8 +1,8 @@
-import {terrainSurface,surfaceShader} from './surface.js?v=39';
+import {terrainSurface,surfaceShader} from './surface.js?v=40';
 import {Box3,BoxGeometry,BufferAttribute,BufferGeometry,Camera,Color,DoubleSide,
   Float32BufferAttribute,Frustum,InstancedMesh,InstancedBufferAttribute,InstancedBufferGeometry,
   Matrix4,Mesh,MeshBasicMaterial,Object3D,Points,Scene,ShaderMaterial,Sphere,Vector3} from './vendor/three.module.min.js';
-import {BLOCK,loadWorld,heightAt,seed,groundSamples,inPlot} from './world-data.js?v=39';
+import {BLOCK,loadWorld,heightAt,seed,groundSamples,inPlot} from './world-data.js?v=40';
 
 // Never read the viewport's vector tiles for stationary objects. All meshes use
 // the same fixed map coordinates, including the low-cost distant crowns.
@@ -246,7 +246,7 @@ export function woodland(map,origin,motion,area,preparedWorld){
   function init(d){
     if(disposed)return;
     data=d;
-    if(d.valley){area.world=d;area.soundUpdate?.()}
+    area.world=d;area.soundUpdate?.()
     positions=new BufferAttribute(data.points,3);
     crowns=new BufferAttribute(data.heights8,1,true);
     for(const stand of data.stands){
@@ -266,7 +266,7 @@ export function woodland(map,origin,motion,area,preparedWorld){
   }
   if(preparedWorld)init(preparedWorld);
   else try{
-    worker=new Worker(new URL('./world-data.js?v=39',import.meta.url),{type:'module'});
+    worker=new Worker(new URL('./world-data.js?v=40',import.meta.url),{type:'module'});
     worker.onmessage=e=>{
       if(e.data.error){fallback();return}
       worker.terminate();worker=null;init(e.data);

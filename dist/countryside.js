@@ -1,8 +1,8 @@
 import {Scene,Mesh,Float32BufferAttribute,InstancedBufferGeometry,
   InstancedBufferAttribute,ShaderMaterial,DoubleSide,Color,BoxGeometry,CylinderGeometry,
   InstancedMesh,MeshBasicMaterial,Object3D,DynamicDrawUsage} from './vendor/three.module.min.js';
-import {heightAt,habitatAt} from './world-data.js?v=39';
-import {surfaceShader} from './surface.js?v=39';
+import {heightAt,habitatAt} from './world-data.js?v=40';
+import {surfaceShader} from './surface.js?v=40';
 
 // One sloped-roof dwelling, scaled and rotated to fit each empty roadside lot.
 function cottage(){

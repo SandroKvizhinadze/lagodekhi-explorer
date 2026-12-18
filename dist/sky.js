@@ -1,4 +1,6 @@
-import {Scene,Matrix4,Vector3,InstancedMesh,ShaderMaterial,DoubleSide,BufferGeometry,
+import {population,poseAt} from './flights.js?v=40';
+import {heightAt} from './world-data.js?v=40';
+import {Mesh,InstancedBufferGeometry,Quaternion,Vector2,Sphere,Frustum,Scene,Matrix4,Vector3,InstancedMesh,ShaderMaterial,DoubleSide,BufferGeometry,
   Float32BufferAttribute,InstancedBufferAttribute,DynamicDrawUsage,Object3D} from './vendor/three.module.min.js';
 
 const {sin,cos,PI}=Math,TAU=PI*2,clamp=x=>Math.min(1,Math.max(0,x)),ease=x=>clamp(x)**2*(3-2*clamp(x));
@@ -133,6 +135,76 @@ const vertexShader=`
 `;
 const fragmentShader='varying vec3 paint;void main(){gl_FragColor=vec4(paint,1.);}';
 
+// Distant feather silhouettes keep a subpixel wingspan legible. Each has
+// the depth, wing beat, heading and world position of its actual bird.
+function distantBirds(canvas){
+  const geometry=new InstancedBufferGeometry();
+  geometry.setAttribute('position',new Float32BufferAttribute([-1,-1,0,1,-1,0,-1,1,0,1,1,0],3));
+  geometry.setIndex([0,1,2,2,1,3]);
+  const anchors=new InstancedBufferAttribute(new Float32Array(4096*4),4).setUsage(DynamicDrawUsage);
+  const flight=new InstancedBufferAttribute(new Float32Array(4096*3),3).setUsage(DynamicDrawUsage);
+  geometry.setAttribute('centre',anchors);geometry.setAttribute('flight',flight);
+  const material=new ShaderMaterial({transparent:true,depthWrite:false,
+    uniforms:{size:{value:new Vector2()}},
+    vertexShader:`
+      attribute vec4 centre;
+      attribute vec3 flight;
+      uniform vec2 size;
+      varying vec2 uvp;
+      varying vec3 style;
+      void main(){
+        vec4 c=projectionMatrix*vec4(centre.xyz,1.);
+        vec4 head=projectionMatrix*vec4(cos(flight.x),sin(flight.x),0.,0.);
+        vec2 dir=(head.xy-head.w*c.xy/c.w)*size;
+        dir/=max(length(dir),.00001);
+        // The wing flex is individual, tied to the 3D model's joints.
+        vec2 wing=vec2(dir.y,-dir.x);
+        uvp=position.xy;
+        float span=mix(5.8,3.35,smoothstep(320.,3000.,centre.w));
+        vec2 offset=(wing*uvp.x+dir*uvp.y)*span;
+        gl_Position=c;
+        gl_Position.xy+=2.*offset*c.w/size;
+        style=vec3(flight.y,flight.z,1.-smoothstep(2850.,5300.,centre.w));
+      }`,
+    fragmentShader:`
+      varying vec2 uvp;
+      varying vec3 style;
+      float edge(vec2 p,vec2 a,vec2 b){
+        vec2 v=b-a;
+        return length(p-a-v*clamp(dot(p-a,v)/dot(v,v),0.,1.));
+      }
+      void main(){
+        vec2 p=vec2(abs(uvp.x),uvp.y);
+        vec2 elbow=vec2(.39,.13+style.x*.21);
+        float w=min(edge(p,vec2(0.,-.06),elbow),edge(p,elbow,vec2(.82,-.09+style.x*.58)));
+        float d=min(w-.104+.055*p.x,edge(p,vec2(0.,-.24),vec2(0.,.135))-.102);
+        float mask=(1.-smoothstep(-.05,.19,d))*style.z;
+        vec3 color=mix(vec3(.078,.097,.095),vec3(.99,.94,.78),style.y);
+        gl_FragColor=vec4(color,mask*.94);
+      }`
+  });
+  const mesh=new Mesh(geometry,material);
+  mesh.frustumCulled=false;
+  return {mesh,begin(){geometry.instanceCount=0},
+    add(p,b,d){
+      const i=geometry.instanceCount;
+      if(i>=anchors.count)return;
+      anchors.setXYZW(i,p.x,p.y,p.z,d);
+      flight.setXYZ(i,p.yaw,p.wing,b.id%5<2?1:0);
+      geometry.instanceCount++;
+    },
+    upload(){
+      mesh.visible=geometry.instanceCount>0;
+      if(!mesh.visible)return;
+      material.uniforms.size.value.set(Math.max(1,canvas.clientWidth),Math.max(1,canvas.clientHeight));
+      for(const attr of [anchors,flight]){
+        attr.clearUpdateRanges();attr.addUpdateRange(0,attr.itemSize*geometry.instanceCount);attr.needsUpdate=true;
+      }
+    },
+    dispose(){geometry.dispose();material.dispose()}
+  };
+}
+
 export function sky(map,area,motion){
   const scene=new Scene(),item=new Object3D();
   const material=new ShaderMaterial({vertexShader,fragmentShader,side:DoubleSide});
@@ -144,7 +216,8 @@ export function sky(map,area,motion){
     m.instanceMatrix.setUsage(DynamicDrawUsage);m.frustumCulled=false;
     scene.add(m);return m;
   }
-  const birds=batch(eagle,54),choppers=batch(helicopter,4);
+  const distant=distantBirds(map.getCanvas());scene.add(distant.mesh);
+  const birds=batch(eagle,128),choppers=batch(helicopter,4);
   function place(m,x,y,z,yaw,pitch,roll,phase,head=0,close=false){
     if(m.count>=m.instanceMatrix.count)return;
     item.position.set(x,y,z);
@@ -160,68 +233,64 @@ export function sky(map,area,motion){
     m.geometry.attributes.pose.needsUpdate=true;
   }
 
-  // Fixed routes. Sample terrain only when entering a flight cell or
-  // after MapLibre supplies an updated DEM.
-  const patrols=[[46.2708,41.8243],[46.1342,41.8089]].map(ll=>area.local(ll));
-  const routes=[],flocks=[];
-  let dirty=true,cx,cy,checkAt=0;
-  const invalidate=()=>{dirty=true};
-  map.on('groundready',invalidate);
-  function routesAt(t){
-    if(!dirty&&t<checkAt)return;
-    checkAt=t+.4;
-    const [a,b]=area.local(map.getCenter());
-    const ix=Math.floor(a/220),iy=Math.floor(b/220);
-    if(!dirty&&cx===ix&&cy===iy)return;
-    cx=ix;cy=iy;
-    flocks.length=0;
-    for(let j=iy-2;j<=iy+2;j++)for(let i=ix-2;i<=ix+2;i++){
-      const s=sin(i*1.37+j*7.354)*1281.35;
-      const x=(i+.5)*220+48*sin(s),y=(j+.5)*220+48*cos(s);
-      const p=area.coords(x,y);
-      if(!area.inside(p.lng,p.lat))continue;
-      const z=area.elevation(x,y);
-      if(z>0)flocks.push({x,y,z:z+38+13*cos(s*9),s});
-    }
-    if(dirty){
-      routes.length=0;
-      for(const [x,y] of patrols){
-        let floor=0,ok=true;
-        for(let i=0;i<12;i++){
-          const a=i*PI/6,X=x+860*cos(a),Y=y+465*sin(a);
-          const p=area.coords(X,Y);
-          if(!area.inside(p.lng,p.lat)){ok=false;break}
-          floor=Math.max(floor,area.elevation(X,Y));
-        }
-        if(ok&&floor>0)routes.push({x,y,z:floor+176});
+  // Patrol centres and all flock members are created once, from the same
+  // persistent elevation atlas as the trees. Culling only changes draw lists.
+  const view=new Frustum(),bounds=new Sphere(),position=new Vector3(),p={};
+  const home=[[46.2708,41.8243],[46.1342,41.8089]].map(ll=>area.local(ll));
+  let atlas,groups=[],routes=[];
+  function init(){
+    if(!area.world||atlas)return;
+    atlas=area.world;
+    groups=population(area).flocks;
+    for(const [x,y] of home){
+      let floor=0,ok=true;
+      for(let i=0;i<24;i++){
+        const a=i*PI/12,X=x+860*cos(a),Y=y+465*sin(a);
+        const ll=area.coords(X,Y);
+        if(!area.inside(ll.lng,ll.lat)){ok=false;break}
+        floor=Math.max(floor,heightAt(atlas,X,Y)*area.exaggeration);
       }
+      if(ok&&floor>0)routes.push({x,y,z:floor+176});
     }
-    dirty=false;
   }
   function visible(matrix,x,y,z){
     point.set(x,y,z).applyMatrix4(matrix);
     return Math.abs(point.x)<1.1&&Math.abs(point.y)<1.1&&Math.abs(point.z)<1;
   }
-  function roam(matrix,t,h){
-    if(h>14000)return;
-    routesAt(t);
-    if(h<3500)for(const f of flocks){
-      const a=f.s+t*(.147+.024*sin(f.s));
-      const sx=sin(a),sy=cos(a),x=f.x+56*sx,y=f.y-46*sy;
-      const yaw=Math.atan2(46*sx,56*sy),z=f.z+5.5*sin(a*1.79);
-      for(let j=0;j<(sin(f.s)>.22?3:1);j++){
-        const offset=j===1?6:j===2?-7:0;
-        const X=x-offset*sx-Math.abs(offset)*sy,Y=y+offset*sy-Math.abs(offset)*sx,Z=z+j*1.13;
-        if(!visible(matrix,X,Y,Z))continue;
-        const q=t+f.s+j*.654;
-        place(birds,X,Y,Z,yaw,.06*cos(a),-.2+.08*cos(q),
-          .1+.51*sin(q*13)*ease(1.8*sin(q*1.9)));
+  function inFront(matrix,x,y,z){
+    const a=matrix.elements;
+    return a[3]*x+a[7]*y+a[11]*z+a[15]>0;
+  }
+  function swarm(matrix,t){
+    view.setFromProjectionMatrix(matrix);
+    for(const f of groups){
+      bounds.center.set(f.x,f.y,f.z);bounds.radius=f.radius;
+      if(position.distanceToSquared(bounds.center)>(5300+f.radius)**2||!view.intersectsSphere(bounds))continue;
+      for(const b of f.members){
+        if(visitor===b)continue;
+        poseAt(area,f,b,t,p);
+        if(!visible(matrix,p.x,p.y,p.z))continue;
+        const d=Math.hypot(p.x-position.x,p.y-position.y,p.z-position.z);
+        if(d<326)place(birds,p.x,p.y,p.z,p.yaw,.02,p.bank,p.wing);
+        else if(d<5300)distant.add(p,b,d);
       }
     }
+  }
+  let rotor=0,stereo=0,rate=1;
+  function engine(matrix,x,y,z,volume,speed){
+    const d=Math.hypot(x-position.x,y-position.y,z-position.z);
+    const gain=volume*(1-ease((d-90)/410));
+    if(gain<=rotor)return;
+    rotor=gain;
+    point.set(x,y,z).applyMatrix4(matrix);
+    stereo=Math.max(-.94,Math.min(.94,point.x*.82));rate=speed;
+  }
+  function patrol(matrix,t){
     for(let i=0;i<routes.length;i++){
       const r=routes[i],a=t*.059+i*2.7,X=r.x+860*cos(a),Y=r.y+465*sin(a),Z=r.z+15*sin(a*2);
       if(visible(matrix,X,Y,Z))
         place(choppers,X,Y,Z,Math.atan2(465*cos(a),-860*sin(a)),.09,-.18,t*29%TAU);
+      engine(matrix,X,Y,Z,.3,1);
     }
   }
 
@@ -240,54 +309,97 @@ export function sky(map,area,motion){
     basis.makeBasis(toward,right.normalize(),up.normalize()).setPosition(eye);
     return true;
   }
-  function visitBird(t){
-    const side=Math.max(.65,aspect);
-    const approach=1-ease(t/2.62),depart=ease((t-3.45)/1.28);
+  // A visit is a temporary diversion of an actual nearby bird. Its takeoff
+  // and return follow the same orbit, even if the viewer turns or leaves.
+  let visitor=null,nest=null;
+  function choose(){
+    let best=Infinity;
+    for(const f of groups){
+      const d=position.distanceToSquared(point.set(f.x,f.y,f.z+f.clearance));
+      if(d<best&&d<480**2){nest=f;best=d}
+    }
+    if(!nest)return false;
+    visitor=nest.members[0];return true;
+  }
+  const offset=new Vector3(),rot=new Quaternion(),targetRot=new Quaternion();
+  const rigid=new Matrix4(),direction=new Vector3();
+  function visitBird(elapsed,t,matrix){
+    poseAt(area,nest,visitor,t,p);
+    const u=elapsed-3.1;
+    const k=ease(elapsed/3.1)*(1-ease((u-4.73)/3.1));
+    const s=clamp(u/4.73)*4.73,side=Math.max(.65,aspect);
+    const approach=1-ease(s/2.62),depart=ease((s-3.45)/1.28);
     const depth=(10.7+23*approach+7*depart)/Math.min(1,Math.max(.61,aspect));
     const y=side*(.94+22*approach-16*depart);
-    const z=depth*(.115+.07*approach+.18*depart)+.128*sin(t*4);
-    const yaw=-.48*approach-1.77*depart;
-    const head=ease((t-2.14)/.54)*(1-ease((t-3.28)/.34))*.52;
-    place(birds,-depth,y,z,yaw,.09-.31*depart,.33*approach-.62*depart,
-      .06+(.46+.2*depart)*sin(12*t),head,true);
+    const z=depth*(.115+.07*approach+.18*depart)+.128*sin(s*4);
+    const head=ease((s-2.14)/.54)*(1-ease((s-3.28)/.34))*.52;
+    offset.set(-depth,y,z).applyMatrix4(basis);
+    const x=p.x+(offset.x-p.x)*k,Y=p.y+(offset.y-p.y)*k,Z=p.z+(offset.z-p.z)*k;
+    if(!inFront(matrix,x,Y,Z))return;
+    const d=Math.hypot(x-position.x,Y-position.y,Z-position.z);
+    if(d>=326){
+      if(d<5300)distant.add({x,y:Y,z:Z,yaw:p.yaw,wing:p.wing},visitor,d);
+      return;
+    }
+    // The basis faces away from the camera. Reuse its orientation, then
+    // interpolate back onto the flock member's heading at rejoin.
+    item.rotation.set(p.bank,.02,p.yaw,'ZYX');rot.copy(item.quaternion);
+    item.rotation.set(.33*approach-.62*depart,.09-.31*depart,-.48*approach-1.77*depart,'ZYX');
+    item.updateMatrix();rigid.multiplyMatrices(basis,item.matrix);
+    if(rigid.determinant()<0)rigid.scale(direction.set(1,-1,1));
+    targetRot.setFromRotationMatrix(rigid);
+    item.quaternion.copy(rot.slerp(targetRot,k));item.position.set(x,Y,Z);item.updateMatrix();
+    birds.setMatrixAt(birds.count,item.matrix);
+    const wing=p.wing*(1-k)+k*(.06+(.46+.2*depart)*sin(12*u));
+    birds.geometry.attributes.pose.setXYZ(birds.count++,wing,head,k);
   }
-  function flyPast(t,side){
+  function flyPast(t,side,matrix){
     const d=(61+13*(t-1.8)**2)/Math.min(1,Math.max(.62,aspect));
     const y=(t-1.8)*Math.max(36,49*aspect)*side;
     const z=d*(.12+.043*cos(2*t));
-    place(choppers,-d,y,z,side*(1.1+.29*t),.055,.13*side*cos(t),t*32%TAU,0,true);
+    direction.set(-d,y,z).applyMatrix4(basis);
+    const {x:X,y:Y,z:Z}=direction;
+    if(inFront(matrix,X,Y,Z))place(choppers,-d,y,z,side*(1.1+.29*t),.055,.13*side*cos(t),t*32%TAU,0,true);
+    const envelope=ease((t+1.1)/2.75)*(1-ease((t-1.85)/2.85));
+    engine(matrix,X,Y,Z,envelope,1.05-.1*ease((t-1.32)/.96));
   }
-  let wasHigh=null,scheduled=0,started=-1,side=-1,lastTime=-1;
-  function encounter(matrix,high,t){
-    if(high!==wasHigh||map.isMoving()||area.narrating||area.orbiting||lastTime>=0&&t-lastTime>1.5){
-      wasHigh=high;started=-1;scheduled=t+(high?3.2:1.95);
+  let scheduled=0,started=-1,side=-1,high=false,wasHigh=null;
+  function encounter(matrix,t){
+    const aerial=area.altitude>=2000;
+    if(started>=0){
+      const age=t-started;
+      if(age<(high?5.8:10.93)){
+        if(high)flyPast(age-1.1,side,matrix);
+        else visitBird(age,t,matrix);
+        return;
+      }
+      visitor=nest=null;started=-1;scheduled=t+(high?34:27);
     }
-    lastTime=t;
-    if(t<scheduled)return;
-    if(started<0){
-      if(!launch(matrix))return;
-      started=t;side*=-1;
+    if(aerial!==wasHigh||map.isMoving()||area.narrating||area.orbiting){
+      if(aerial!==wasHigh)scheduled=0;
+      wasHigh=aerial;scheduled=Math.max(scheduled,t+(aerial?2.1:1.4));
     }
-    const elapsed=t-started;
-    if(elapsed>(high?3.6:4.73)){
-      started=-1;scheduled=t+(high?34:27);
-    }else if(high)flyPast(elapsed,side);
-    else visitBird(elapsed);
+    if(t<scheduled||!launch(matrix))return;
+    if(!aerial&&!choose()){scheduled=t+2;return}
+    started=t;side*=-1;high=aerial;
+    if(!high)visitBird(0,t,matrix);
   }
   return {
     render(renderer,camera,t){
-      if(!t||motion.matches)return;
-      const h=area.altitude;
-      birds.count=choppers.count=0;
-      roam(camera.projectionMatrix,t,h);
-      encounter(camera.projectionMatrix,h>=2000,t);
-      upload(birds);upload(choppers);
-      if(birds.count||choppers.count)renderer.render(scene,camera);
+      if(!t||motion.matches){area.rotors?.(0,0,1);return}
+      init();
+      birds.count=choppers.count=rotor=0;distant.begin();
+      const m=camera.projectionMatrix,e=inverse.copy(m).invert().elements;
+      if(!e[11])return;
+      position.set(e[8]/e[11],e[9]/e[11],e[10]/e[11]);
+      patrol(m,t);encounter(m,t);swarm(m,t);
+      area.rotors?.(rotor,stereo,rate);
+      upload(birds);upload(choppers);distant.upload();
+      if(birds.count||choppers.count||distant.mesh.visible)renderer.render(scene,camera);
     },
     dispose(){
-      map.off('groundready',invalidate);
+      area.rotors?.(0,0,1);distant.dispose();
       birds.geometry.dispose();birds.dispose();choppers.geometry.dispose();choppers.dispose();material.dispose();
     }
   };
 }
-

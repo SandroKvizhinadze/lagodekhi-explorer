@@ -1,3 +1,4 @@
+import {landmarks} from './landmarks.js?v=34';
 import {activity} from './life.js?v=27';
 import {woodland} from './forest.js?v=27';
 import {
@@ -205,6 +206,7 @@ export function mountWaterfall(map,origin,motion,area){
   map.getCanvasContainer().append(canvas);
   const renderer=new WebGLRenderer({canvas,alpha:true,antialias:false,powerPreference:'high-performance'});
   renderer.autoClear=false;
+  const legend=landmarks(map,area,canvas);
   const density=[.48,.6,.75,.88,1];
   let tier=3,matrix=null,frame=0,frames=0,started=0,fast=0;
   const counter=document.querySelector('#fps');
@@ -242,6 +244,7 @@ export function mountWaterfall(map,origin,motion,area){
     const q=density[tier];
     forest.render(renderer,matrix);
     life.render(renderer,matrix,seconds,q);
+    legend.render(renderer,seconds);
     if(inView){
       animateWater(seconds);renderer.clearDepth();renderer.render(scene,camera);
     }
@@ -260,6 +263,7 @@ export function mountWaterfall(map,origin,motion,area){
     render(gl,options){
       matrix=options.defaultProjectionData.mainMatrix.slice();
       projectModel(matrix);
+      legend.project(matrix);
       request();
     },
     onRemove(){
@@ -267,7 +271,7 @@ export function mountWaterfall(map,origin,motion,area){
       document.removeEventListener('visibilitychange',resume);
       motion.removeEventListener('change',resume);
       scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose()});
-      life.dispose();forest.dispose();renderer.dispose();canvas.remove();
+      legend.dispose();life.dispose();forest.dispose();renderer.dispose();canvas.remove();
     }
   });
 }

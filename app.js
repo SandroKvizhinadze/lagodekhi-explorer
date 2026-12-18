@@ -1,3 +1,4 @@
+import {createQuests} from './quests.js?v=34';
 const terrainExaggeration=1.9;
 const controls = {
   increase: document.querySelector('#zoom-in'),
@@ -146,6 +147,7 @@ function placeWaterfall(map, coordinates, choose,area) {
   area.projectFalls=(x,y,top,bottom,left,right,crest)=>{
     hit={x,y,top,bottom,left,right};
     label.hidden=!crest || crest.opacity===0;
+    area.gold=label.hidden?null:crest;
     if(label.hidden)return;
     label.style.opacity=crest.opacity;
     // Align the glow at (24, 49) in the SVG directly with the lip.
@@ -176,14 +178,14 @@ function placeWaterfall(map, coordinates, choose,area) {
     if(x>=Math.min(hit.left,hit.x-18)&&x<=Math.max(hit.right,hit.x+18)&&
        y>=Math.min(hit.top,hit.y-18)&&y<=Math.max(hit.bottom,hit.y+18))selectFalls();
   });
-  import('./waterfall.js?v=29').then(({ mountWaterfall }) => {
+  import('./waterfall.js?v=34').then(({ mountWaterfall }) => {
     mountWaterfall(map,origin,motion,area);
   }).catch((error) => console.warn('3D waterfall unavailable', error));
   return label;
 }
 
 async function start() {
-  const response = await fetch(url('region.json'));
+  const [response,tiers]=await Promise.all([fetch(url('region.json')),fetch(url('treks.json')).then(r=>r.json())]);
   if (!response.ok) throw new Error('Map geometry unavailable');
   const region = await response.json();
   region.mask.geometry.coordinates[0]=[[-120,-60],[160,-60],[160,80],[-120,80],[-120,-60]];
@@ -199,6 +201,13 @@ async function start() {
 
   for(const layer of style.layers)if(['trail-line','trail-halo','trailhead'].includes(layer.id))layer.layout={...layer.layout,visibility:'none'};
   const map = new maplibregl.Map({
+    // Clamp interpolated centers without interrupting the animation with jumpTo.
+    transformCameraUpdate:tr=>{
+      const next=area.flight?area.flight(tr):{};
+      const center=area.constrain(tr.center);
+      if(center!==tr.center)next.center=maplibregl.LngLat.convert(center);
+      return next;
+    },
     container: 'map', style, center: bounds.getCenter(), zoom: 10,
     pixelRatio:Math.min(1.5,devicePixelRatio),maxTileCacheSize:96,
 
@@ -208,7 +217,7 @@ async function start() {
   let correcting=false;
   // Clamp the center independently so MapLibre can interpolate terrain elevation.
   map.on('move',()=>{
-    if(correcting)return;
+    if(correcting||map.isEasing())return;
     const p=map.getCenter(),q=area.constrain(p);
     if(q===p||p.distanceTo(q)<1)return;
     correcting=true;
@@ -257,10 +266,12 @@ async function start() {
       controls.trail.textContent=visible?'ბილიკის ნახვა':'წავიდეთ';
       cancel.textContent=visible?'ბილიკის დამალვა':'ახლა არა';
     };
-    const dismiss=()=>{route(false);card.hidden=true;marker.setAttribute('aria-expanded','false');fit(bounds)};
+    const resetBase=()=>{route(false);card.hidden=true;marker.setAttribute('aria-expanded','false')};
+    const quests=createQuests(map,area,region,tiers,motion,resetBase);
+    const dismiss=()=>{quests.hide();resetBase();fit(bounds)};
     cancel.onclick=dismiss;
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!card.hidden)dismiss()});
-    const marker=placeWaterfall(map, region.falls, ()=>{card.hidden=false},area);
+    const marker=placeWaterfall(map, region.falls, ()=>{quests.hide();card.hidden=false},area);
     import('./sound.js?v=27').then(m=>m.soundscape(map,region.falls));
     addLabel(map, 'ლაგოდეხი', region.town);
     document.querySelector('#route-distance').textContent = new Intl.NumberFormat('ka-GE').format(region.trailLengthKm) + ' კმ · ერთი მიმართულებით';
@@ -273,7 +284,7 @@ async function start() {
     map.on('resize', () => {
       if (!map.getContainer().clientWidth || !map.getContainer().clientHeight) return;
       setMinimumZoom();
-      if (map.getZoom() < 15) fit(selection, 0);
+      if (!quests.active()&&map.getZoom() < 15) fit(selection, 0);
     });
   });
 }

@@ -1,5 +1,6 @@
-import {story} from './stories.js?v=37';
-import {createQuests} from './quests.js?v=37';
+import {prepareFoundations} from './foundations.js?v=38';
+import {story} from './stories.js?v=38';
+import {createQuests} from './quests.js?v=38';
 const terrainExaggeration=1.9;
 const controls = {
   increase: document.querySelector('#zoom-in'),
@@ -147,7 +148,7 @@ function placeWaterfall(map, coordinates, choose,area) {
   let hit;
   area.projectFalls=(x,y,top,bottom,left,right,crest)=>{
     hit={x,y,top,bottom,left,right};
-    label.hidden=!crest || crest.opacity===0;
+    label.hidden=!!area.occluded||!crest || crest.opacity===0;
     area.gold=label.hidden?null:crest;
     if(label.hidden)return;
     label.style.opacity=crest.opacity;
@@ -165,7 +166,7 @@ function placeWaterfall(map, coordinates, choose,area) {
     map.stop();
     function align(){
       const elevation=map.queryTerrainElevation(coordinates);
-      if(!elevation||map.isMoving()||document.querySelector('.trail-card').hidden||map.getZoom()<14||map.getCenter().distanceTo(maplibregl.LngLat.convert(coordinates))>300)return;
+      if(area.orbiting||!elevation||map.isMoving()||document.querySelector('.trail-card').hidden||map.getZoom()<14||map.getCenter().distanceTo(maplibregl.LngLat.convert(coordinates))>300)return;
       if(Math.abs(map.getCameraTargetElevation()-elevation)>1||map.getCenter().distanceTo(maplibregl.LngLat.convert(coordinates))>2)
         map.jumpTo({...target,elevation});
     }
@@ -175,11 +176,12 @@ function placeWaterfall(map, coordinates, choose,area) {
   }
   label.addEventListener('click',selectFalls);
   map.on('click',event=>{
+    if(area.occluded)return;
     const {x,y}=event.point;
     if(x>=Math.min(hit.left,hit.x-18)&&x<=Math.max(hit.right,hit.x+18)&&
        y>=Math.min(hit.top,hit.y-18)&&y<=Math.max(hit.bottom,hit.y+18))selectFalls();
   });
-  import('./waterfall.js?v=37').then(({ mountWaterfall }) => {
+  import('./waterfall.js?v=38').then(({ mountWaterfall }) => {
     mountWaterfall(map,origin,motion,area);
   }).catch((error) => console.warn('3D waterfall unavailable', error));
   return label;
@@ -203,6 +205,7 @@ async function start() {
   for(const layer of style.layers)if(['trail-line','trail-halo','trailhead'].includes(layer.id))layer.layout={...layer.layout,visibility:'none'};
   const map = new maplibregl.Map({
     // Clamp interpolated centers without interrupting the animation with jumpTo.
+    transformRequest:prepareFoundations(tiers),
     transformCameraUpdate:tr=>{
       const next=area.flight?area.flight(tr):{};
       const center=area.constrain(tr.center);
@@ -267,14 +270,14 @@ async function start() {
       controls.trail.textContent=visible?'ბილიკის ნახვა':'წავიდეთ';
       cancel.textContent=visible?'ბილიკის დამალვა':'ახლა არა';
     };
-    const baseAudio=story(card);
+    const baseAudio=story(card,map,area);
     const resetBase=()=>{baseAudio.stop();route(false);card.hidden=true;marker.setAttribute('aria-expanded','false')};
     const quests=createQuests(map,area,region,tiers,motion,resetBase);
     const dismiss=()=>{quests.hide();resetBase();fit(bounds)};
     cancel.onclick=dismiss;
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!card.hidden)dismiss()});
-    const marker=placeWaterfall(map, region.falls, ()=>{quests.hide();baseAudio.show("ninoskhevi");card.hidden=false},area);
-    import('./sound.js?v=27').then(m=>m.soundscape(map,region.falls));
+    const marker=placeWaterfall(map, region.falls, ()=>{quests.hide();baseAudio.show("ninoskhevi",{id:'ninoskhevi',ll:region.falls,span:150,elevation:946.145},()=>route(false));card.hidden=false},area);
+    import('./sound.js?v=38').then(m=>m.soundscape(map,region.falls,area));
     addLabel(map, 'ლაგოდეხი', region.town);
     document.querySelector('#route-distance').textContent = new Intl.NumberFormat('ka-GE').format(region.trailLengthKm) + ' კმ · ერთი მიმართულებით';
     for (const button of Object.values(controls)) button.disabled = false;
@@ -286,7 +289,7 @@ async function start() {
     map.on('resize', () => {
       if (!map.getContainer().clientWidth || !map.getContainer().clientHeight) return;
       setMinimumZoom();
-      if (!quests.active()&&map.getZoom() < 15) fit(selection, 0);
+      if (!area.orbiting&&!quests.active()&&map.getZoom() < 15) fit(selection, 0);
     });
   });
 }

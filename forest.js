@@ -1,7 +1,8 @@
+import {terrainSurface,surfaceShader} from './surface.js?v=38';
 import {Box3,BoxGeometry,BufferAttribute,BufferGeometry,Camera,Color,DoubleSide,
   Float32BufferAttribute,Frustum,InstancedMesh,InstancedBufferAttribute,InstancedBufferGeometry,
   Matrix4,Mesh,MeshBasicMaterial,Object3D,Points,Scene,ShaderMaterial,Sphere,Vector3} from './vendor/three.module.min.js';
-import {BLOCK,loadWorld,heightAt,seed,groundSamples} from './world-data.js?v=27';
+import {BLOCK,loadWorld,heightAt,seed,groundSamples,inPlot} from './world-data.js?v=38';
 
 // Never read the viewport's vector tiles for stationary objects. All meshes use
 // the same fixed map coordinates, including the low-cost distant crowns.
@@ -60,9 +61,18 @@ function makeMesh(base,records,material){
   return mesh;
 }
 
-function addBuildings(data,scale,scene){
+function addBuildings(data,scale,scene,surface){
   const a=data.buildings;
-  const homes=new InstancedMesh(new BoxGeometry(),new MeshBasicMaterial(),a.length/5*3);
+  const geo=new BoxGeometry(),material=new MeshBasicMaterial({side:DoubleSide});
+  const ground=new InstancedBufferAttribute(new Float32Array(a.length/5*9),3);
+  geo.setAttribute('originalBase',ground);
+  material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,surface.uniforms);
+    shader.vertexShader=surfaceShader+'\nattribute vec3 originalBase;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\ntransformed.z+=(floorAt(originalBase.xy,originalBase.z)-originalBase.z)/instanceMatrix[2].z;');
+  };
+  const homes=new InstancedMesh(geo,material,a.length/5*3);
   const obj=new Object3D(),color=new Color(),roofs=[0xb06145,0x964e3b,0x537678,0xd58b59,0x758f87];
   let n=0;
   function put(x,y,z,w,d,h,rotation,tint){
@@ -71,26 +81,30 @@ function addBuildings(data,scale,scene){
   }
   for(let i=0;i<a.length;i+=5){
     const x=a[i],y=a[i+1],w=a[i+2],d=a[i+3],angle=a[i+4];
+    // Do not extrude the generic OSM box through the custom Meteo cabin.
+    if(data.plots?.some(p=>p.id==='meteo'&&Math.abs(x-p.x)<4.5&&Math.abs(y-p.y)<3.5))continue;
     const z=heightAt(data,x,y)*scale,h=Math.min(16,4.5+Math.sqrt(w*d)*.15);
+    for(let j=n;j<n+3;j++)ground.setXYZ(j,x,y,z);
     const roof=roofs[Math.abs(Math.round(x+y))%5];
     put(x,y,z+h*.42,w,d,h*1.16,angle,0xb7af92);
     put(x,y,z+h,w*1.06,d*1.05,h*.22,angle,roof);
     put(x-Math.sin(angle)*d*.21,y+Math.cos(angle)*d*.21,z+h*1.08,w*1.04,d*.55,h*.14,angle,color.set(roof).multiplyScalar(.65).getHex());
   }
-  homes.computeBoundingSphere();scene.add(homes);
+  homes.count=n;homes.computeBoundingSphere();scene.add(homes);
   return homes;
 }
 
 function detailMaterial(uniforms,ground,wind=true){
   return new ShaderMaterial({
     uniforms,transparent:true,side:DoubleSide,
-    vertexShader:`
+    vertexShader:surfaceShader+`
       attribute vec4 anchor;
       attribute vec3 tint;
       uniform float clock, lens;
       varying vec4 shade;
       void main(){
-        vec4 base=projectionMatrix*vec4(anchor.xyz,1.);
+        vec3 root=vec3(anchor.xy,floorAt(anchor.xy,anchor.z));
+        vec4 base=projectionMatrix*vec4(root,1.);
         float ppm=lens/max(base.w,.00001);
         float opacity=${ground?'smoothstep(.31,.86,ppm)':'smoothstep(.29,.54,ppm)'};
         float m=fract(anchor.x*.17371+anchor.y*.1371);
@@ -99,7 +113,7 @@ function detailMaterial(uniforms,ground,wind=true){
         vec3 local=position;
         local.xy=mat2(c,-s,s,c)*local.xy;
         ${wind?'local.x+=position.z*position.z*.027*sin(clock+angle);':''}
-        gl_Position=projectionMatrix*vec4(anchor.xyz+local*anchor.w,1.);
+        gl_Position=projectionMatrix*vec4(root+local*anchor.w,1.);
         shade=vec4(tint*(.83+.32*m),opacity);
       }`,
     fragmentShader:`varying vec4 shade;
@@ -110,15 +124,16 @@ function detailMaterial(uniforms,ground,wind=true){
 function canopyMaterial(uniforms){
   return new ShaderMaterial({
     uniforms,transparent:true,depthWrite:true,
-    vertexShader:`
+    vertexShader:surfaceShader+`
       uniform float lens,ratio;
       attribute float crown;
       varying vec3 tone;
       varying float alpha;
       void main(){
-        vec3 root=vec3(position.xy,position.z*.25);
+        vec3 root=vec3(position.xy,floorAt(position.xy,position.z*.25));
         vec4 base=projectionMatrix*vec4(root,1.);
         float ppm=lens/max(base.w,.00001);
+        if(ppm>=.54||base.w<=0.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;alpha=0.;return;}
         float q=fract(root.x*.17371+root.y*.1371);
         float height=10.+14.*crown;
         gl_Position=projectionMatrix*vec4(root+vec3(0.,0.,height*.51),1.);
@@ -146,14 +161,20 @@ function bounds(data,cell,scale){
     const z=heightAt(data,x+i,y+j)*scale;
     min=Math.min(min,z);max=Math.max(max,z);
   }
-  return new Box3(new Vector3(x-10,y-10,min-6),new Vector3(x+BLOCK+10,y+BLOCK+10,max+30));
+  return new Box3(new Vector3(x-10,y-10,min-64),new Vector3(x+BLOCK+10,y+BLOCK+10,max+85));
 }
 
 export function woodland(map,origin,motion,area,preparedWorld){
   const scene=new Scene(),camera=new Camera(),unit=origin.meterInMercatorCoordinateUnits();
   const world=new Matrix4().makeTranslation(origin.x,origin.y,0).scale({x:unit,y:unit,z:unit});
   const scale=area.exaggeration,frustum=new Frustum();
-  const uniforms={lens:{value:1},ratio:{value:1},clock:{value:0}};
+  const sizes={rocho:[8,7],reserve:[19,16],meteo:[10,9],demidov:[15,10]};
+  const plots=(area.quests||[]).filter(q=>sizes[q.id]).map(q=>{
+    const [x,y]=area.local(q.ll),[w,d]=sizes[q.id];
+    return {id:q.id,x,y,w,d};
+  });
+  const surface=terrainSurface(map,origin);
+  const uniforms={...surface.uniforms,lens:{value:1},ratio:{value:1},clock:{value:0}};
   const shapes=createShapes(),leaf=detailMaterial(uniforms,false),soil=detailMaterial(uniforms,true),
     rock=detailMaterial(uniforms,true,false),far=canopyMaterial(uniforms);
   const batches=[],resident=new Set();
@@ -180,6 +201,7 @@ export function woodland(map,origin,motion,area,preparedWorld){
   function ground(cell){
     const stone=[],grass=[],flower=[];
     groundSamples(data,cell,(x,y,r)=>{
+      if(inPlot(plots,x,y))return;
       const z=heightAt(data,x,y)*scale;
       const size=.44+.95*((r&255)/255);
       if(r<11500)stone.push(x,y,z,size);
@@ -202,22 +224,23 @@ export function woodland(map,origin,motion,area,preparedWorld){
         stand.box.union(cell.box);
       }
     }
-    buildings=addBuildings(data,scale,scene);
+    buildings=addBuildings(data,scale,scene,surface);
+    map.fire?.("groundready");
     map.triggerRepaint();
   }
   function fallback(){
     worker?.terminate();worker=null;
-    loadWorld(scale).then(init).catch(e=>console.error('Landscape data unavailable',e));
+    loadWorld(scale,plots).then(init).catch(e=>console.error('Landscape data unavailable',e));
   }
   if(preparedWorld)init(preparedWorld);
   else try{
-    worker=new Worker(new URL('./world-data.js?v=27',import.meta.url),{type:'module'});
+    worker=new Worker(new URL('./world-data.js?v=38',import.meta.url),{type:'module'});
     worker.onmessage=e=>{
       if(e.data.error){fallback();return}
       worker.terminate();worker=null;init(e.data);
     };
     worker.onerror=fallback;
-    worker.postMessage(scale);
+    worker.postMessage({exaggeration:scale,plots});
   }catch{fallback()}
 
   // Adjacent ranges share one immutable position buffer. Only draw commands
@@ -283,6 +306,7 @@ export function woodland(map,origin,motion,area,preparedWorld){
   return {
     render(renderer,matrix){
       if(!data)return;
+      surface.update(matrix);
       const canvas=renderer.domElement;
       uniforms.clock.value=motion.matches?0:performance.now()*.0016;
       uniforms.ratio.value=canvas.width/Math.max(1,canvas.clientWidth);
@@ -294,7 +318,7 @@ export function woodland(map,origin,motion,area,preparedWorld){
       renderer.render(scene,camera);
     },
     dispose(){
-      disposed=true;worker?.terminate();
+      surface.dispose();disposed=true;worker?.terminate();
       for(const entry of resident)release(entry);
       for(const m of batches)m.geometry.dispose();
       if(buildings){buildings.dispose();buildings.geometry.dispose();buildings.material.dispose()}

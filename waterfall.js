@@ -1,6 +1,7 @@
-import {landmarks} from './landmarks.js?v=37';
-import {activity} from './life.js?v=27';
-import {woodland} from './forest.js?v=27';
+import {visibility} from './visibility.js?v=38';
+import {landmarks} from './landmarks.js?v=38';
+import {activity} from './life.js?v=38';
+import {woodland} from './forest.js?v=38';
 import {
   AmbientLight, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DirectionalLight,
   DoubleSide, Group, HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
@@ -31,7 +32,6 @@ export function projectCrest(projection,halfWidth,halfHeight,point=new Vector3()
   const t=Math.max(0,Math.min(1,(Math.max(length,2*width)-12)/14));
   return {x,y,opacity:1-t*t*(3-2*t)};
 }
-
 export function waterfallTransform(origin){
   // In the model the water drops from y=2.99 to y=0.32.
   const scale=origin.meterInMercatorCoordinateUnits()*68/(2.99-.32);
@@ -42,13 +42,12 @@ export function waterfallTransform(origin){
     .multiply(new Matrix4().makeTranslation(0, -.35, -.86));
   return new Matrix4().makeTranslation(origin.x,origin.y,origin.z).multiply(basis);
 }
-
 export function mountWaterfall(map,origin,motion,area){
   const scene=new Scene(), camera=new Camera();
   const modelMatrix=waterfallTransform(origin);
   const anchor=new Vector3(),pt=new Vector3(),corners=[];
   for(const x of [-1.9,1.9])for(const y of [0,3.55])for(const z of [-1.4,1.6])corners.push(new Vector3(x,y,z));
-  let inView=false;
+  let inView=false,span=0;
   function projectModel(matrix){
     const w=canvas.clientWidth*.5,h=canvas.clientHeight*.5;
     camera.projectionMatrix.fromArray(matrix).multiply(modelMatrix);
@@ -61,7 +60,8 @@ export function mountWaterfall(map,origin,motion,area){
       left=Math.min(x,left);right=Math.max(x,right);
       top=Math.min(y,top);bottom=Math.max(y,bottom);
     }
-    inView=anchor.z<=1&&right>=0&&left<=2*w&&bottom>=0&&top<=2*h;
+    span=Math.max(right-left,bottom-top);
+    inView=camera.projectionMatrix.elements[15]>0&&anchor.z<=1&&right>=0&&left<=2*w&&bottom>=0&&top<=2*h;
     if(inView)area.projectFalls(w*(1+anchor.x),h*(1-anchor.y),top,bottom,left,right,
       projectCrest(camera.projectionMatrix,w,h,pt));
     else area.projectFalls(-1000,-1000,-1000,-1000,-1000,-1000);
@@ -201,14 +201,11 @@ export function mountWaterfall(map,origin,motion,area){
 
 
   const forest=woodland(map,origin,motion,area),life=activity(map,origin,area);
-  const canvas=document.createElement('canvas');
-  canvas.className='living';canvas.setAttribute('aria-hidden','true');
-  map.getCanvasContainer().append(canvas);
-  const renderer=new WebGLRenderer({canvas,alpha:true,antialias:false,powerPreference:'high-performance'});
-  renderer.autoClear=false;
+  const canvas=map.getCanvas();
+  let renderer,occlusion,refresh=true;
   const legend=landmarks(map,area,canvas);
   const density=[.48,.6,.75,.88,1];
-  let tier=3,matrix=null,frame=0,frames=0,started=0,fast=0;
+  let tier=3,matrix=null,width=0,height=0,frames=0,started=0,fast=0;
   const counter=document.querySelector('#fps');
   let show=localStorage.getItem('fps')==='1';
   function display(rate){
@@ -217,12 +214,6 @@ export function mountWaterfall(map,origin,motion,area){
     counter.dataset.low=String(show&&rate!=null&&rate<40);
   }
   display();counter.onclick=()=>{show=!show;localStorage.setItem('fps',show?'1':'0');display();request()};
-  function resize(){
-    const {clientWidth:w,clientHeight:h}=map.getContainer();
-    const ratio=Math.min(devicePixelRatio,1.5,Math.sqrt(2200000/(w*h)));
-    renderer.setSize(Math.max(1,Math.floor(w*ratio)),Math.max(1,Math.floor(h*ratio)),false);
-    request();
-  }
   function sample(now){
     if(!started){started=now;frames=0}
 
@@ -235,44 +226,52 @@ export function mountWaterfall(map,origin,motion,area){
     }
     frames++;
   }
-  function request(){if(!frame&&!document.hidden)frame=requestAnimationFrame(draw)}
-  function draw(now){
-    frame=0;
-    if(!matrix||document.hidden)return;
-    const seconds=motion.matches?0:now*.001;
-    renderer.clear();
-    const q=density[tier];
-    forest.render(renderer,matrix);
-    life.render(renderer,matrix,seconds,q);
-    legend.render(renderer,seconds);
-    if(inView){
-      animateWater(seconds);renderer.clearDepth();renderer.render(scene,camera);
-    }
-    legend.drawLights(renderer,seconds);
-    sample(now);
-    if(!motion.matches)request();
-  }
+  function request(){if(!document.hidden)map.triggerRepaint()}
   function resume(){started=0;request()}
-  map.on('resize',resize);
   document.addEventListener('visibilitychange',resume);
   motion.addEventListener('change',resume);
-  resize();
-  // MapLibre owns terrain and map tiles. The independent transparent surface
-  // reuses its projection while the camera is still, avoiding a full map repaint.
+
+  // MapLibre draws its DEM first. Render into that same framebuffer while the
+  // 3D depth range and projection are still active. Never clear between scenes.
   map.addLayer({
     id:'ninoskhevi-waterfall',type:'custom',renderingMode:'3d',
+    onAdd(map,gl){
+      renderer=new WebGLRenderer({canvas,context:gl});
+      renderer.autoClear=false;
+      occlusion=visibility(gl);
+      map.on("groundready",occlusion.invalidate);
+    },
     render(gl,options){
-      matrix=options.defaultProjectionData.mainMatrix.slice();
-      projectModel(matrix);
-      legend.project(matrix);
-      request();
+      if(!canvas.clientWidth||!canvas.clientHeight||gl.isContextLost())return;
+      const now=performance.now(),seconds=motion.matches?0:now*.001;
+      const next=options.defaultProjectionData.mainMatrix;
+      const resized=width!==canvas.width||height!==canvas.height;
+      const moved=resized||!matrix||next.some((v,i)=>v!==matrix[i]);
+      if(moved||refresh){
+        width=canvas.width;height=canvas.height;
+        if(moved)matrix=next.slice();
+        refresh=false;
+        projectModel(matrix);
+        legend.project(matrix);
+      }
+      renderer.resetState();
+      renderer.setViewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
+      occlusion.begin(moved,map.getZoom()<11);
+      forest.render(renderer,matrix);
+      life.render(renderer,matrix,seconds,density[tier]);
+      legend.render(renderer,seconds,occlusion);
+      if(inView){animateWater(seconds);occlusion.draw(renderer,scene,camera,area,span)}
+      refresh=occlusion.changed();
+      legend.drawLights(renderer,seconds);
+      sample(now);
+      if(!motion.matches||refresh||moved||occlusion.waiting())request();
     },
     onRemove(){
-      cancelAnimationFrame(frame);map.off('resize',resize);
       document.removeEventListener('visibilitychange',resume);
       motion.removeEventListener('change',resume);
       scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose()});
-      legend.dispose();life.dispose();forest.dispose();renderer.dispose();canvas.remove();
+      map.off("groundready",occlusion.invalidate);
+      occlusion.dispose();legend.dispose();life.dispose();forest.dispose();renderer.dispose();
     }
   });
 }

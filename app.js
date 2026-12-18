@@ -47,7 +47,7 @@ function mapStyle(region) {
         'hillshade-accent-color': '#1c251d',
       } },
       { id: 'streams', type: 'line', source: 'basemap', 'source-layer': 'waterway', paint: { 'line-color':['interpolate',['linear'],['zoom'],11,'#32bdbd',16,'#21bab8'], 'line-width': ['interpolate',['exponential',1.6],['zoom'],8,1.4,14,2.8,18,19,20,60], 'line-opacity': .78 } },
-      ...[16,4].map(radius=>({id:'beacon'+radius,type:'circle',source:'falls',paint:{'circle-radius':radius,'circle-color':'#64fff0','circle-blur':radius===16?.85:.06,'circle-opacity':['interpolate',['linear'],['zoom'],12,.94,14.8,0]}})),
+      ...[16,4].map(radius=>({id:'beacon'+radius,type:'circle',source:'falls',paint:{'circle-radius':radius,'circle-color':'#ffd766','circle-blur':radius===16?.85:.06,'circle-opacity':['interpolate',['linear'],['zoom'],12,.94,14.8,0]}})),
       { id: 'roads', type: 'line', source: 'basemap', 'source-layer': 'transportation',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
@@ -112,20 +112,47 @@ function placeWaterfall(map, coordinates, choose,area) {
   const unit = origin.meterInMercatorCoordinateUnits();
   const label = document.createElement('button');
   label.type = 'button';
-  label.className = 'waterfall-name';
-  label.textContent = document.querySelector('#trail-title').textContent;
+  label.className = 'mystery-marker';
+  label.setAttribute('aria-label', 'აღმოაჩინე უცნობი ადგილი');
+  label.setAttribute('aria-controls', 'trail-card');
+  label.setAttribute('aria-expanded', 'false');
+  label.innerHTML = `
+    <svg viewBox="0 0 48 54" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="mystery-gold" x2="0" y2="1">
+          <stop stop-color="#fffde1"/>
+          <stop offset=".38" stop-color="#ffed87"/>
+          <stop offset="1" stop-color="#ffb733"/>
+        </linearGradient>
+        <radialGradient id="mystery-light">
+          <stop stop-color="#fffacc"/>
+          <stop offset=".3" stop-color="#ffd750" stop-opacity=".85"/>
+          <stop offset="1" stop-color="#ffac18" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <ellipse cx="24" cy="49" rx="16" ry="3.6" fill="url(#mystery-light)"/>
+      <g class="mystery-dust" fill="#ffeb96">
+        <circle cx="6" cy="34" r="1.2"/><circle cx="38" cy="15" r="1"/>
+        <circle cx="42" cy="36" r="1.3"/><circle cx="14" cy="43" r=".8"/>
+      </g>
+      <g class="mystery-glyph" fill="url(#mystery-gold)" stroke="#462904" stroke-width="2.7" paint-order="stroke">
+        <path d="M14 17C14 10.7 18.4 7 24.9 7C31.2 7 35 10.5 35 16C35 20.2 32.6 22.7 29 25C26.7 26.5 25.8 27.5 25.6 30H21.6C21.1 26 22.6 23.7 25.1 21.4C27.2 19.4 28.4 17.9 28.4 15.3C28.4 12.8 27 11.1 24.4 11.1C21.5 11.1 20.3 13.4 20.6 16.4L17.4 20Z"/>
+        <path d="M23.6 32.8L27.6 37L23.6 41.4L19.6 37Z"/>
+      </g>
+    </svg>`;
   const stage = map.getContainer();
   stage.append(label);
 
-  // Only the HTML label and touch target use screen coordinates.
+  // Only the discovery marker and touch target use screen coordinates.
   let hit;
   area.projectFalls=(x,y,top,bottom,left,right)=>{
     hit={x,y,top,bottom,left,right};
-    label.style.transform='translate3d('+x+'px,'+(Math.min(y-12,top)-7)+'px,0) translate(-50%,-100%)';
+    label.style.transform='translate3d('+x+'px,'+(Math.min(y,top))+'px,0) translate(-50%,-100%)';
   };
   const p=map.project(coordinates);
   area.projectFalls(p.x,p.y,p.y,p.y,p.x,p.x);
   label.addEventListener('click',()=>{
+    label.setAttribute('aria-expanded','true');
     choose();
     const zoom=Math.min(15.95,Math.log2(Math.min(stage.clientHeight*.34,stage.clientWidth*.64)/(512*unit*110)));
     // Use a shallower approach inside the canyon to clear the foreground ridge.
@@ -151,6 +178,7 @@ function placeWaterfall(map, coordinates, choose,area) {
   import('./waterfall.js?v=27').then(({ mountWaterfall }) => {
     mountWaterfall(map,origin,motion,area);
   }).catch((error) => console.warn('3D waterfall unavailable', error));
+  return label;
 }
 
 async function start() {
@@ -228,10 +256,10 @@ async function start() {
       controls.trail.textContent=visible?'ბილიკის ნახვა':'წავიდეთ';
       cancel.textContent=visible?'ბილიკის დამალვა':'ახლა არა';
     };
-    const dismiss=()=>{route(false);card.hidden=true;fit(bounds)};
+    const dismiss=()=>{route(false);card.hidden=true;marker.setAttribute('aria-expanded','false');fit(bounds)};
     cancel.onclick=dismiss;
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!card.hidden)dismiss()});
-    placeWaterfall(map, region.falls, ()=>{card.hidden=false},area);
+    const marker=placeWaterfall(map, region.falls, ()=>{card.hidden=false},area);
     import('./sound.js?v=27').then(m=>m.soundscape(map,region.falls));
     addLabel(map, 'ლაგოდეხი', region.town);
     document.querySelector('#route-distance').textContent = new Intl.NumberFormat('ka-GE').format(region.trailLengthKm) + ' კმ · ერთი მიმართულებით';

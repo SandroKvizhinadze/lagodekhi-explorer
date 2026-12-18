@@ -1,6 +1,6 @@
-import {wildSounds} from './wildsounds.js?v=39';
-import {habitatAt} from './world-data.js?v=39';
-import {festivalSite} from './festival.js?v=39';
+import {fieldRecordings} from './wildsounds.js?v=40';
+import {habitatAt} from './world-data.js?v=40';
+import {festivalSite} from './festival.js?v=40';
 
 export function localMix(area,center,zoom){
   if(zoom<12.5||!area.local)return {kind:'',level:0};
@@ -50,119 +50,28 @@ export function soundscape(map,falls,area){
     point:maplibregl.LngLat.convert(q.ll),
     kind:q.id==='lake'?'lake':['ninoskhevi','rocho'].includes(q.id)?'falls':'birds'
   }));
-  let extra,ctx,noise,master,pan,timer,active='',muted=localStorage.getItem('falls-muted')==='1';
-  const channels={};
-  const random=(a,b)=>a+(b-a)*Math.random();
-  function layer(bus,hz,level,rate,depth,q=.6){
-    const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),mix=ctx.createGain();
-    src.buffer=noise;src.loop=true;
-    filter.type='bandpass';filter.frequency.value=hz;filter.Q.value=q;
-    mix.gain.value=level;
-    const lfo=ctx.createOscillator(),amount=ctx.createGain();
-    amount.gain.value=level*depth;lfo.frequency.value=rate;
-    lfo.connect(amount).connect(mix.gain);lfo.start();
-    src.connect(filter).connect(mix).connect(bus);src.start(0,random(0,4));
-  }
-  function voice(bus,start,duration,notes,gain,position){
-    const tone=ctx.createOscillator(),volume=ctx.createGain();
-    const p=ctx.createStereoPanner?.();
-    if(p)p.pan.value=position;
-    tone.frequency.value=notes[0];
-    notes.forEach((hz,i)=>tone.frequency.exponentialRampToValueAtTime(hz,start+i*duration/(notes.length-1)));
-    volume.gain.setValueAtTime(.00001,start);
-    volume.gain.exponentialRampToValueAtTime(gain,start+duration*.18);
-    volume.gain.exponentialRampToValueAtTime(.00001,start+duration);
-    tone.connect(volume);
-    if(p)volume.connect(p).connect(bus);else volume.connect(bus);
-    tone.start(start);tone.stop(start+duration+.01);
-  }
-  function accents(){
-    if(!active||!ctx||ctx.state!=='running')return;
-    const t=ctx.currentTime+.05,side=random(-.72,.72);
-    if(active!=='birds'&&active!=='lake'){const delay=extra(active);if(delay)timer=setTimeout(accents,delay);return}
-    if(active==='birds'){
-      const base=random(1450,2460),speed=random(.75,1.23);
-      const phrase=Math.random()<.5?
-        [[1,1.34,1.5,1.15],[1.1,1.21,1.46,.96],[1.23,1.19,.97,.86]]:
-        [[1.4,1.2,1,1.25,1.43],[1.46,1.34,1.25,1.04]];
-      let delay=0;
-      for(const shape of phrase){
-        const len=random(.15,.28)*speed,notes=shape.map(n=>n*base);
-        voice(channels.birds,t+delay,len,notes,.044,side);
-        voice(channels.birds,t+delay+.065,len*1.18,notes,.008,-side*.44);
-        voice(channels.birds,t+delay,len*.85,notes.map(h=>h*2),.004,side);
-        delay+=len*.82+random(.034,.14);
-      }
-      timer=setTimeout(accents,random(1550,4150));
-    }else if(active==='lake'){
-      for(let i=0;i<4;i++){
-        const f=random(240,740);
-        voice(channels.lake,t+random(.01,.54),random(.045,.14),[f,f*1.26,f*1.41],random(.002,.008),side);
-      }
-      timer=setTimeout(accents,random(1200,3700));
-    }
-  }
+  let ctx,player,muted=localStorage.getItem('falls-muted')==='1';
   function init(){
     const Context=window.AudioContext||window.webkitAudioContext;
     if(!Context){button.hidden=true;return}
     ctx=new Context();
-    master=ctx.createGain();pan=ctx.createStereoPanner?.();
-    if(pan)master.connect(pan).connect(ctx.destination);else master.connect(ctx.destination);
-    noise=ctx.createBuffer(2,Math.round(ctx.sampleRate*5),ctx.sampleRate);
-    for(let c=0;c<2;c++){
-      const data=noise.getChannelData(c);
-      for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
-    }
-    for(const key of ['lake','birds','falls','party','wild','stream','village','field']){
-      const bus=channels[key]=ctx.createGain();bus.gain.value=0;bus.connect(master);
-    }
-    extra=wildSounds(ctx,noise,channels,layer,voice);
-    for(const [hz,level,rate] of [[145,.52,.12],[750,.24,.27],[4100,.085,.39]])
-      layer(channels.falls,hz,level,rate,.11);
-    // Two slow swells and a fine, irregular shoreline wash.
-    layer(channels.lake,220,.16,.18,.66);
-    layer(channels.lake,530,.094,.23,.79);
-    layer(channels.lake,1350,.053,.29,.76);
-    layer(channels.lake,3220,.028,.32,.9);
-    layer(channels.birds,500,.044,.14,.35);
-    layer(channels.birds,2700,.014,.24,.38);
+    player=fieldRecordings(ctx);
+    area.rotors=player.rotors;
   }
-  let lastLevel=-1,lastPan=null,lastKind='';
   function update(){
     if(!ctx)return;
     let {kind,level,point}=habitat(places,map.getCenter(),map.getZoom());
     if(level<.095){
       const local=localMix(area,map.getCenter(),map.getZoom());
-      if(local.level>level){kind=local.kind;level=local.level;point=map.getCenter()}
+      if(local.level>level){kind=local.kind;level=local.level;point=null}
     }
-    if(muted||document.hidden){kind='';level=0}
-    if(area.narrating)level*=.15;
-    const t=ctx.currentTime;
-    if(lastKind!==kind||Math.abs(level-lastLevel)>.002||(level===0&&lastLevel!==0)){
-      for(const [k,bus] of Object.entries(channels)){
-        const gain=bus.gain,target=k===kind?level:0;
-        gain.cancelScheduledValues(t);
-        gain.setTargetAtTime(target,t,muted?.016:.18);
-        if(!target)gain.setValueAtTime(0,t+(muted?.14:1.6));
-      }
-      lastLevel=level;lastKind=kind;
-    }
-    const next=level>.003?kind:'';
-    if(next!==active){
-      clearTimeout(timer);active=next;
-      if(next&&next!=='falls')timer=setTimeout(accents,200);
-    }
-    if(pan&&point&&level){
-      const x=Math.max(-.72,Math.min(.72,(map.project(point).x/map.getContainer().clientWidth-.5)*1.25));
-      if(lastPan===null||Math.abs(x-lastPan)>.014){
-        pan.pan.setTargetAtTime(x,t,.18);lastPan=x;
-      }
-    }
+    const x=point&&level?Math.max(-.72,Math.min(.72,(map.project(point).x/map.getContainer().clientWidth-.5)*1.25)):0;
+    player.mix(kind,level,x,muted||document.hidden,!!area.narrating);
   }
   function unlock(){
     if(muted)return;
     if(!ctx)init();
-    if(ctx&&ctx.state!=='running')ctx.resume().then(()=>{clearTimeout(timer);active='';update()}).catch(()=>{});
+    if(ctx&&ctx.state!=='running')ctx.resume().then(update).catch(()=>{});
     update();
   }
   function label(){
@@ -178,7 +87,7 @@ export function soundscape(map,falls,area){
   area.soundUpdate=update;
   map.on('move',update);label();
   map.once('remove',()=>{
-    clearTimeout(timer);ctx?.close();
+    area.rotors=null;area.soundUpdate=null;player?.dispose();ctx?.close();
     for(const event of events)window.removeEventListener(event,gesture);
     document.removeEventListener('visibilitychange',update);
     map.off('move',update);

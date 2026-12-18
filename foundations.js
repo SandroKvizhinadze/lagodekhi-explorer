@@ -50,7 +50,7 @@ export function prepareFoundations(tiers){
       const bitmap=await createImageBitmap(new Blob([raw],{type:'image/png'}),{colorSpaceConversion:'none'});
       ctx.drawImage(bitmap,0,0);bitmap.close();
       const image=ctx.getImageData(0,0,256,256);
-      foundation(image.data,site,site.id?null:(await import('./dioramas.js?v=39')).lakeEdge);
+      foundation(image.data,site,site.id?null:(await import('./dioramas.js?v=40')).lakeEdge);
       ctx.putImageData(image,0,0);
       const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
       return {data:await png.arrayBuffer()};

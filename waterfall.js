@@ -1,10 +1,10 @@
-import {sky} from './sky.js?v=39';
-import {festival} from './festival.js?v=39';
-import {countryside} from './countryside.js?v=39';
-import {visibility} from './visibility.js?v=39';
-import {landmarks} from './landmarks.js?v=39';
-import {activity} from './life.js?v=39';
-import {woodland} from './forest.js?v=39';
+import {sky} from './sky.js?v=40';
+import {festival} from './festival.js?v=40';
+import {countryside} from './countryside.js?v=40';
+import {visibility} from './visibility.js?v=40';
+import {landmarks} from './landmarks.js?v=40';
+import {activity} from './life.js?v=40';
+import {woodland} from './forest.js?v=40';
 import {
   AmbientLight, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DirectionalLight,
   DoubleSide, Group, HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,

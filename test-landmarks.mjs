@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {places,layout} from './dist/quests.js';
 import {municipality} from './dist/region.js';
-import {transform} from './dist/landmarks.js';
+import {transform,markerLights} from './dist/landmarks.js';
 import {build,artMaterials} from './dist/dioramas.js';
-import {Vector3} from './dist/vendor/three.module.min.js';
+import {Vector3,AdditiveBlending} from './dist/vendor/three.module.min.js';
 const get=p=>JSON.parse(readFileSync('./dist/'+p+'.json'));
 const area=municipality(get('region')),data=get('treks');
 assert.deepEqual(data.map(o=>o.ll),[[46.3681,41.9324],[46.3042,41.875],[46.3573,41.8744],[46.3375,41.9225],[46.2903,41.8364]]);
@@ -49,3 +49,42 @@ for(const width of [320,390,675,1320]){
   }
 }
 console.log('Checked route coverage, fixed metric transforms, shared materials and beacon spacing.');
+
+const beacons=places.map((_,index)=>({
+  index, orbX:200+index*40,orbY:250,diameter:36,
+  el:{style:{},firstElementChild:{style:{}}}
+}));
+const lights=markerLights(beacons);
+let calls=0,points;
+const renderer={domElement:{width:1200},render(scene){
+  calls++;
+  assert.equal(scene.children.length,1);
+  points=scene.children[0];
+  assert.equal(points.material.blending,AdditiveBlending);
+  assert.equal(points.material.depthWrite,false);
+  assert.equal(points.geometry.drawRange.count,beacons.filter(q=>!q.el.hidden).length);
+}};
+lights.render(renderer,0,400,300);
+assert.equal(calls,1);
+const {position,intensity}=points.geometry.attributes;
+const initial=intensity.getX(0);
+for(let i=0;i<5;i++){
+  const q=beacons[i];
+  const dy=parseFloat(q.el.firstElementChild.style.translate.split(' ')[1]);
+  assert.ok(Math.abs(dy)<=1.1);
+  assert.equal(q.el.style.translate,undefined);
+  assert.ok(Math.abs(400*(position.getX(i)+1)-q.orbX)<.01);
+  assert.ok(Math.abs(300*(1-position.getY(i))-q.orbY-dy)<.01);
+  assert.equal(position.getZ(i),54);
+}
+beacons[4].el.hidden=true;
+beacons[3].date='demo';
+lights.render(renderer,1.6,400,300);
+assert.equal(calls,2);
+assert.ok(initial<intensity.getX(0)&&intensity.getX(0)<.82);
+assert.ok(intensity.getX(3)<0);
+for(const q of beacons)q.el.hidden=true;
+lights.render(renderer,2,400,300);
+assert.equal(calls,2);
+lights.dispose();
+console.log('Checked one draw for all glows, glyph centering, fixed touch targets and check-in.');

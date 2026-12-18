@@ -12,69 +12,47 @@ const lock=svg('M5 10h14v11H5ZM8 10V7a4 4 0 1 1 8 0v3m-4 5v2');
 const tick=svg('M4 12l5 5L20 6');
 const routeIcon=svg('M7 17h10a3 3 0 0 0 0-6H7a3 3 0 0 1 0-6h10M5 15a2 2 0 1 0 .01 4A2 2 0 0 0 5 15ZM19 3a2 2 0 1 0 .01 4A2 2 0 0 0 19 3Z');
 const pinIcon=svg('M18 9c0 5-6 11-6 11S6 14 6 9a6 6 0 1 1 12 0ZM12 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4');
-function marker(q){
+function marker(){
   const el=document.createElement('button');
   el.className='quest-marker';el.type='button';el.hidden=true;
   el.setAttribute('aria-controls','quest-card');
   el.setAttribute('aria-expanded','false');
-  el.innerHTML=`<span class="q-link"></span><span class="q-flame">
-    <svg viewBox="0 0 48 56" aria-hidden="true">
-      <defs>
-        <linearGradient id="violet-${q.id}" x2=".24" y2="1">
-          <stop stop-color="#ffedff"/><stop offset=".18" stop-color="#F0ABFC"/>
-          <stop offset=".55" stop-color="#C084FC"/><stop offset="1" stop-color="#7E22CE"/>
-        </linearGradient>
-        <radialGradient id="orb-${q.id}">
-          <stop stop-color="#ffe6ff"/><stop offset=".27" stop-color="#ee9bff" stop-opacity=".9"/>
-          <stop offset="1" stop-color="#a324fd" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-      <g class="q-motes" fill="#f4d1ff"><circle cx="7" cy="34" r="1.25"/><circle cx="40" cy="17" r="1.2"/><circle cx="37" cy="39" r="1"/><circle cx="12" cy="10" r=".85"/></g>
-      <g class="q-glyph" fill="url(#violet-${q.id})" stroke="#1E0B36" stroke-width="3.4" paint-order="stroke">
-        <path class="q-locked" d="M12.9 16.4C13.3 9.7 18.3 6 25 6 32 6 36.2 9.8 36.2 15.1 36.2 20.3 32.6 22.9 29.5 25.1 27.2 26.9 26.6 28.1 26.4 30.4H21C20.4 26.1 22 23.7 24.9 21 27.4 18.8 28.9 17.5 28.9 15.1 28.9 12.8 27.3 11.5 24.7 11.5 21.6 11.5 20 13.8 20.1 16.5L16.6 19.6ZM23.7 32.6 28.3 37.2 23.7 42 19 37.2Z"/>
-        <g class="q-won"><path d="M24 43C20 38 10 28 10 19a14 14 0 1 1 28 0c0 9-10 19-14 24Z" fill="#a6f486"/><path d="m17.5 19 4.7 4.6 8.3-9" fill="none" stroke="#193727" stroke-width="4"/></g>
-      </g>
-    </svg></span>
-    <svg class="q-halo" viewBox="0 0 48 14" aria-hidden="true">
-      <ellipse cx="24" cy="7" rx="24" ry="7" fill="url(#orb-${q.id})"/>
-      <ellipse cx="24" cy="7" rx="14.9" ry="3.5" stroke="#e5adff" stroke-width="1.3"/>
-      <ellipse cx="24" cy="7" rx="9.9" ry="2.1" stroke="#fbddff" stroke-width=".75"/>
-    </svg>`;
+  el.innerHTML=`<svg viewBox="0 0 20 20" aria-hidden="true">
+    <g class="q-locked">
+      <path d="M6.3 6.35C6.6 4.35 8.05 3 10.22 3c2.2 0 3.61 1.27 3.61 3.19 0 3.02-3.92 3.39-3.92 6.16"/>
+      <circle cx="9.91" cy="15.95" r="1.17" fill="currentColor" stroke="none"/>
+    </g>
+    <g class="q-won">
+      <path d="M10 18.6C7.2 15.7 3.2 12 3.2 8.25a6.8 6.8 0 1 1 13.6 0c0 3.75-4 7.45-6.8 10.35Z" fill="#bdfba3" stroke="none"/>
+      <path d="m6.75 8.3 2.16 2.16 4.28-4.4" stroke="#1d462e" stroke-width="1.85"/>
+    </g>
+  </svg>`;
   return el;
 }
 
-// Separate overlapping glyphs at overview zoom. The ring always stays at
-// the projected landmark, even when the question mark needs extra room.
+// The 44px button is independent of the smaller icon and its feathered glow.
+// Shift only crowded markers, keeping one shared center for both layers.
 export function layout(list,width,height,obstacles){
-  const occupied=obstacles.slice(),small=width<550;
-  const halos=list.filter(q=>q.visible);
+  const occupied=obstacles.slice();
   for(const q of list){
     const el=q.el;
-    el.hidden=!q.visible||q.ax<0||q.ax>width||q.ay<0||q.ay>height+48;
+    el.hidden=!q.visible||q.ax<0||q.ax>width||q.ay<0||q.ay>height+20;
     if(el.hidden)continue;
-    const scale=Math.min(1,(small?.68:.8)+Math.min(1,q.spanPx/120)*.22);
-    const size=scale*49,base=q.ay-26*scale;
+    const detail=Math.min(1,q.spanPx/120);
+    const size=width<550?30:33,base=q.ay-13-4*detail;
     let winner,score=Infinity;
     for(const [u,v] of [[0,0],[-.42,0],[.42,0],[-.8,0],[.8,0],[0,-.95],[-.76,-.78],[.76,-.78],[-1.35,0],[1.35,0],[0,-1.78],[-1.55,-1.08],[1.55,-1.08],[-1,-1.8],[1,-1.8]]){
-      const x=Math.min(width-21,Math.max(21,q.ax+u*size)),y=Math.min(height-22,Math.max(23,base+v*size));
+      const x=Math.min(width-22,Math.max(22,q.ax+u*size)),y=Math.min(height-23,Math.max(23,base+v*size));
       let bad=Math.hypot(x-q.ax,y-base);
       if((x>width-79&&y<234)||(x<282&&y<76)||(x<104&&y<124))bad+=160;
-      for(const [a,b,r] of occupied){
-        bad+=Math.max(0,(size*.5+r)-Math.hypot(a-x,(b-y)*.86))*9;
-      }
-      for(const other of halos){
-        if(other!==q)bad+=Math.max(0,19-Math.hypot(other.ax-x,(other.ay-y)*1.45))*6;
-      }
+      for(const [a,b,r] of occupied)bad+=Math.max(0,size*.5+r-Math.hypot(a-x,b-y))*9;
       if(bad<score){winner=[x,y];score=bad}
-      if(bad===0)break;
+      if(!bad)break;
     }
-    const [x,y]=winner;occupied.push([x,y,size*.51]);
-    const dx=q.ax-x,dy=q.ay-y;
+    const [x,y]=winner;occupied.push([x,y,size*.5]);
+    q.orbX=x;q.orbY=y;q.diameter=36+6*detail;
     el.style.transform='translate3d('+(x-22)+'px,'+(y-22)+'px,0)';
-    el.style.setProperty('--size',scale);
-    el.style.setProperty('--dx',dx+'px');el.style.setProperty('--dy',dy+'px');
-    el.style.setProperty('--angle',Math.atan2(-dx,dy)+'rad');
-    el.style.setProperty('--len',Math.hypot(dx,dy)+'px');
+    el.style.setProperty('--glyph',(17+3*detail)+'px');
   }
 }
 function makeCard(){
@@ -205,16 +183,15 @@ export function createQuests(map,area,region,data,motion,resetBase){
   for(const q of list){
     q.key='lagodekhi:checkin-demo:'+q.id;
     try{q.date=Number(localStorage.getItem(q.key))||0}catch{q.date=0}
-    q.el=marker(q);stage.append(q.el);state(q);
+    q.el=marker();stage.append(q.el);state(q);
     q.open=()=>open(q);
     q.el.onclick=q.open;
-    q.el.style.setProperty('--lag',(-q.index*.49)+'s');
   }
   check.onclick=()=>{
     const q=selected;
     q.date=q.date?0:Date.now();
     try{if(q.date)localStorage.setItem(q.key,String(q.date));else localStorage.removeItem(q.key)}catch{}
-    state(q);
+    state(q);map.triggerRepaint();
   };
   routeButton.onclick=()=>{
     route(!showing);

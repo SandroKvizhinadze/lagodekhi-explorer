@@ -58,19 +58,54 @@ export function makeStands(data,exaggeration,plots=[]){
     if(!group){group={cells:[],points:null};groups.set(key,group)}
     group.cells.push({index:i,x:data.left+col*BLOCK,y:data.top+row*BLOCK});
   }
-  const scratch=new Int16Array(GROUP*GROUP*256*3);
+
+  // Sparse 8m valley cells extend the same permanent stands as the forest.
+  if(data.valley){
+    const populated=new Set(data.ids),width=data.cols*24;
+    for(let id=0;id<data.cols*data.rows;id++){
+      if(populated.has(id))continue;
+      const col=id%data.cols,row=Math.floor(id/data.cols);
+      let present=false;
+      for(let j=0;j<24&&!present;j+=3)for(let i=0;i<24;i+=3){
+        const k=data.valley.grid[(row*24+j)*width+col*24+i];
+        if(k===1||k===3||k===4||k===6||k===9){present=true;break}
+      }
+      if(!present)continue;
+      const key=Math.floor(col/GROUP)+Math.floor(row/GROUP)*1024;
+      if(!groups.has(key))groups.set(key,{cells:[]});
+      groups.get(key).cells.push({index:-1,x:data.left+col*BLOCK,y:data.top+row*BLOCK});
+    }
+    for(const tree of data.valley.trees){
+      const [x,y]=tree;
+      const key=Math.floor((x-data.left)/(BLOCK*GROUP))+Math.floor((y-data.top)/(BLOCK*GROUP))*1024;
+      const stand=groups.get(key);
+      if(stand)(stand.yard??=[]).push(tree);
+    }
+    delete data.valley.trees;
+  }
+  const scratch=new Int16Array((GROUP*GROUP*256+1024)*3);
   let count=0;
   for(const group of groups.values()){
     let n=0;
     for(const {index,x,y} of group.cells){
+      if(index<0)continue;
       const near=plots.filter(p=>x<p.x+p.w&&x+BLOCK>p.x-p.w&&y<p.y+p.d&&y+BLOCK>p.y-p.d);
       for(let v=0;v<16;v++)for(let u=0;u<16;u++){
         const code=seed(x/12+u,y/12+v);
         const a=12*u+2+(code&7),b=12*v+2+((code>>>8)&7);
+        if(data.valley&&Math.abs(x+a-411)<13&&Math.abs(y+b-7972)<13)continue;
         if(cover(data,index,a>>2,b>>2)!==2||(near.length&&inPlot(near,x+a,y+b)))continue;
         scratch[n++]=x+a;scratch[n++]=y+b;
         scratch[n++]=Math.round(heightAt(data,x+a,y+b)*exaggeration*4);
       }
+    }
+    if(group.yard){
+      group.orchard=n;
+      for(const [x,y] of group.yard){
+        if(inPlot(plots,x,y))continue;
+        scratch[n++]=x;scratch[n++]=y;scratch[n++]=Math.round(heightAt(data,x,y)*exaggeration*4);
+      }
+      delete group.yard;
     }
     group.points=scratch.slice(0,n);
     count+=n/3;
@@ -81,7 +116,7 @@ export function makeStands(data,exaggeration,plots=[]){
   for(const stand of stands){
     const length=stand.points.length;
     points.set(stand.points,start);delete stand.points;
-    stand.start=start;stand.end=start+length;start+=length;
+    stand.start=start;stand.orchard=start+(stand.orchard??length);stand.end=start+length;start+=length;
   }
   const heights8=new Uint8Array(count);
   for(let i=0;i<count;i++)heights8[i]=seed(points[i*3],points[i*3+1])&255;
@@ -92,24 +127,47 @@ export function makeStands(data,exaggeration,plots=[]){
 // changes a cell's membership, species, size, orientation or height.
 export function groundSamples(data,cell,visit){
   for(let j=0;j<48;j++)for(let i=0;i<48;i++){
-    if(!cover(data,cell.index,i,j))continue;
+    if(data.valley){
+      const k=habitatAt(data,cell.x+4*i,cell.y+4*j);
+      if(k===7||k===8||k===5||k===10||k===6)continue;
+      if((k===1||k===4||k===3||k===9)&&(!(i%2||j%2)||k===1)){
+        const x=cell.x+i*4,y=cell.y+j*4,r=seed(x-41,y+389);
+        visit(x+.5+(r&255)/85,y+.5+((r>>>8)&255)/85,15000+(r>>>17),true);
+        continue;
+      }
+    }
+    if(cell.index<0||!cover(data,cell.index,i,j))continue;
     const x=cell.x+i*4,y=cell.y+j*4,r=seed(x+159,y-231);
     visit(x+.3+(r&255)/75,y+.3+((r>>>8)&255)/75,r>>>16);
   }
 }
 
+export function habitatAt(data,x,y){
+  const a=Math.round((x-data.left)/8),b=Math.round((y-data.top)/8);
+  if(a<0||b<0||a>=data.cols*24||b>=data.rows*24)return 0;
+  return data.valley.grid[b*data.cols*24+a];
+}
+export function readValley(buffer){
+  const n=new DataView(buffer).getUint32(0,true);
+  const items=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,n)));
+  return {...items,grid:new Uint8Array(buffer,4+n)};
+}
+async function unpack(name){
+  const response=await fetch(new URL(name,import.meta.url));
+  if(!response.ok)throw Error('Could not load '+name);
+  return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
 export async function loadWorld(exaggeration,plots){
-  const response=await fetch(new URL('./lagodekhi.bin',import.meta.url));
-  if(!response.ok)throw Error('Could not load landscape');
-  const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
-  return makeStands(readWorld(await new Response(stream).arrayBuffer()),exaggeration,plots);
+  const [base,valley]=await Promise.all([unpack('./lagodekhi.bin'),unpack('./valley.bin').then(readValley).catch(()=>null)]);
+  const data=readWorld(base);data.valley=valley;
+  return makeStands(data,exaggeration,plots);
 }
 
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
   self.onmessage=async({data})=>{
     try{
       const d=await loadWorld(data.exaggeration,data.plots);
-      self.postMessage(d,[d.land.buffer,d.points.buffer,d.heights8.buffer,d.buildings.buffer]);
+      self.postMessage(d,[d.land.buffer,d.points.buffer,d.heights8.buffer,d.buildings.buffer,...(d.valley?[d.valley.grid.buffer]:[])]);
     }catch(error){self.postMessage({error:String(error)})}
   };
 }

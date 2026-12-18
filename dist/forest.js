@@ -1,8 +1,8 @@
-import {terrainSurface,surfaceShader} from './surface.js?v=38';
+import {terrainSurface,surfaceShader} from './surface.js?v=39';
 import {Box3,BoxGeometry,BufferAttribute,BufferGeometry,Camera,Color,DoubleSide,
   Float32BufferAttribute,Frustum,InstancedMesh,InstancedBufferAttribute,InstancedBufferGeometry,
   Matrix4,Mesh,MeshBasicMaterial,Object3D,Points,Scene,ShaderMaterial,Sphere,Vector3} from './vendor/three.module.min.js';
-import {BLOCK,loadWorld,heightAt,seed,groundSamples,inPlot} from './world-data.js?v=38';
+import {BLOCK,loadWorld,heightAt,seed,groundSamples,inPlot} from './world-data.js?v=39';
 
 // Never read the viewport's vector tiles for stationary objects. All meshes use
 // the same fixed map coordinates, including the low-cost distant crowns.
@@ -38,6 +38,32 @@ function createShapes(){
   shape('oak',ring=>{
     ring(.28,.29,.38,6,[.17,.43,.26],.24);
     ring(.58,.26,.34,6,[.36,.61,.28],.1,.36);
+  });
+  // Broad-leaf lowland crowns: a branching trunk and staggered overlapping lobes.
+  shape('grove',(ring,tri)=>{
+    ring(-.095,.047,.66,5,[.34,.206,.102],.028);
+    function lobe(x,y,z,r,depth,hue,rot){
+      function v(k,rho,lift){
+        const a=rot+Math.PI*.4*k;
+        return [x+Math.cos(a)*r*rho,y+Math.sin(a)*r*rho,z+depth*lift];
+      }
+      for(let i=0;i<5;i++){
+        const a=v(i,1,0),b=v(i+1,1,0),d=v(i,.61,.72),e=v(i+1,.61,.72);
+        const light=.84+.17*Math.sin(i*1.256+rot-2.1);
+        tri(a,b,d,hue,light);tri(d,b,e,hue,light*.94);
+        tri(d,e,[x,y,z+depth],hue,1.1);tri(b,a,[x,y,z-depth*.8],hue,.62*light);
+      }
+    }
+    lobe(0,0,.675,.304,.34,[.33,.59,.21],.27);
+    lobe(.194,-.108,.55,.236,.252,[.24,.51,.25],.71);
+    lobe(-.162,-.108,.58,.261,.243,[.47,.66,.26],0);
+    lobe(.015,.193,.547,.24,.237,[.17,.45,.205],.34);
+  });
+  shape('tuft',(ring,tri)=>{
+    for(let i=0;i<5;i++){
+      const a=i*2.4,x=Math.cos(a)*.28,y=Math.sin(a)*.28;
+      tri([x-.13,y-.052,-.07],[x+.1,y+.02,-.07],[x*1.75,y*1.6,.34+.11*(i%3)],[.56,.78,.29],.84+.09*(i%4));
+    }
   });
   shape('stone',ring=>ring(.10,.8,.6,5,[.49,.52,.43],.46));
   shape('grass',(ring,tri)=>{
@@ -81,6 +107,7 @@ function addBuildings(data,scale,scene,surface){
   }
   for(let i=0;i<a.length;i+=5){
     const x=a[i],y=a[i+1],w=a[i+2],d=a[i+3],angle=a[i+4];
+    if(data.valley&&Math.hypot(x-411.057,y-7972.012)<10)continue;
     // Do not extrude the generic OSM box through the custom Meteo cabin.
     if(data.plots?.some(p=>p.id==='meteo'&&Math.abs(x-p.x)<4.5&&Math.abs(y-p.y)<3.5))continue;
     const z=heightAt(data,x,y)*scale,h=Math.min(16,4.5+Math.sqrt(w*d)*.15);
@@ -96,7 +123,7 @@ function addBuildings(data,scale,scene,surface){
 
 function detailMaterial(uniforms,ground,wind=true){
   return new ShaderMaterial({
-    uniforms,transparent:true,side:DoubleSide,
+    uniforms,transparent:true,side:DoubleSide,forceSinglePass:true,
     vertexShader:surfaceShader+`
       attribute vec4 anchor;
       attribute vec3 tint;
@@ -112,7 +139,7 @@ function detailMaterial(uniforms,ground,wind=true){
         float s=sin(angle),c=cos(angle);
         vec3 local=position;
         local.xy=mat2(c,-s,s,c)*local.xy;
-        ${wind?'local.x+=position.z*position.z*.027*sin(clock+angle);':''}
+        ${wind?'local.x+=position.z*position.z*.009*sin(clock+angle);':''}
         gl_Position=projectionMatrix*vec4(root+local*anchor.w,1.);
         shade=vec4(tint*(.83+.32*m),opacity);
       }`,
@@ -190,31 +217,36 @@ export function woodland(map,origin,motion,area,preparedWorld){
     resident.add(entry);
   };
   function detailedTrees(stand){
-    const pine=[],oak=[],p=data.points;
+    const pine=[],oak=[],grove=[],p=data.points;
     for(let i=stand.start;i<stand.end;i+=3){
       const x=p[i],y=p[i+1],z=p[i+2]/4;
       const h=10+14*data.heights8[i/3]/255;
+      if(i>=stand.orchard||z<740*scale){
+        grove.push(x,y,z,i>=stand.orchard?h*.62:h);continue;
+      }
       ((seed(x,y)>>>16)<42000?pine:oak).push(x,y,z,h);
     }
-    materialize(stand,{pine,oak},leaf);
+    materialize(stand,{pine,oak,grove},leaf);
   }
   function ground(cell){
-    const stone=[],grass=[],flower=[];
-    groundSamples(data,cell,(x,y,r)=>{
+    const stone=[],grass=[],flower=[],tuft=[];
+    groundSamples(data,cell,(x,y,r,meadow)=>{
       if(inPlot(plots,x,y))return;
       const z=heightAt(data,x,y)*scale;
       const size=.44+.95*((r&255)/255);
-      if(r<11500)stone.push(x,y,z,size);
+      if(meadow){tuft.push(x,y,z,size);if(r>44000)flower.push(x,y,z,size*.82)}
+      else if(r<11500)stone.push(x,y,z,size);
       else{
         grass.push(x,y,z,size);
         if(r>57700)flower.push(x,y,z,size);
       }
     });
-    materialize(cell,{stone,grass,flower},soil);
+    materialize(cell,{stone,grass,flower,tuft},soil);
   }
   function init(d){
     if(disposed)return;
     data=d;
+    if(d.valley){area.world=d;area.soundUpdate?.()}
     positions=new BufferAttribute(data.points,3);
     crowns=new BufferAttribute(data.heights8,1,true);
     for(const stand of data.stands){
@@ -234,7 +266,7 @@ export function woodland(map,origin,motion,area,preparedWorld){
   }
   if(preparedWorld)init(preparedWorld);
   else try{
-    worker=new Worker(new URL('./world-data.js?v=38',import.meta.url),{type:'module'});
+    worker=new Worker(new URL('./world-data.js?v=39',import.meta.url),{type:'module'});
     worker.onmessage=e=>{
       if(e.data.error){fallback();return}
       worker.terminate();worker=null;init(e.data);
@@ -304,6 +336,7 @@ export function woodland(map,origin,motion,area,preparedWorld){
   }
 
   return {
+    surface,
     render(renderer,matrix){
       if(!data)return;
       surface.update(matrix);

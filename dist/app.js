@@ -1,6 +1,7 @@
-import {prepareFoundations} from './foundations.js?v=38';
-import {story} from './stories.js?v=38';
-import {createQuests} from './quests.js?v=38';
+import {festivalSite} from './festival.js?v=39';
+import {prepareFoundations} from './foundations.js?v=39';
+import {story} from './stories.js?v=39';
+import {createQuests} from './quests.js?v=39';
 const terrainExaggeration=1.9;
 const controls = {
   increase: document.querySelector('#zoom-in'),
@@ -22,6 +23,8 @@ function mapStyle(region) {
     version: 8,
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
+      parcels:{type:'geojson',data:url('parcels.json').href,maxzoom:14,tolerance:.42},
+      valley:{type:'image',url:url('valley.png').href,coordinates:[[45.89667283941043,42.02184561843651],[46.45341758029479,42.02184561843651],[46.45341758029479,41.62077601865096],[45.89667283941043,41.62077601865096]]},
       basemap: {
         type: 'vector', url: 'https://tiles.openfreemap.org/planet',
         attribution: '<a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>',
@@ -40,15 +43,19 @@ function mapStyle(region) {
     },
     layers: [
       { id: 'background', type: 'background', paint: { 'background-color': '#141819' } },
-      { id: 'landcover', type: 'fill', source: 'basemap', 'source-layer': 'landcover', paint: { 'fill-color':['interpolate',['linear'],['zoom'],11,['match',['get','class'],['wood','forest'],'#18513f','#242c25'],16,['match',['get','class'],'wood','#39654a','grass','#71834c','rock','#686553','#496949']], 'fill-opacity': .82 } },
-      { id: 'landuse', type: 'fill', source: 'basemap', 'source-layer': 'landuse', paint: { 'fill-color': '#30342d', 'fill-opacity': .36 } },
+      {id:'valley',type:'raster',source:'valley',paint:{'raster-opacity':['interpolate',['linear'],['zoom'],9,.59,13,1],'raster-fade-duration':0}},
+      { id: 'landcover', type: 'fill', source: 'basemap', 'source-layer': 'landcover', paint: { 'fill-color':['interpolate',['linear'],['zoom'],11,['match',['get','class'],['wood','forest'],'#18513f','farmland','#566b35','grass','#597741','#283a2b'],16,['match',['get','class'],'wood','#39654a','grass','#769950','farmland','#859751','rock','#686553','#496949']], 'fill-opacity': .82 } },
+      { id: 'landuse', type: 'fill', source: 'basemap', 'source-layer': 'landuse', paint: { 'fill-color':['match',['get','class'],'residential','#557442','#30342d'], 'fill-opacity': .36 } },
+      {id:'plots',type:'fill',source:'parcels',minzoom:11,paint:{
+        'fill-color':['match',['get','shade'],0,'#836537',1,'#725534',2,'#927846',3,'#937239','#978359'],
+        'fill-opacity':['interpolate',['linear'],['zoom'],11,0,14,.55,17,.89]}},
       { id: 'water', type: 'fill', source: 'basemap', 'source-layer': 'water', paint: { 'fill-color': '#197979' } },
       { id: 'hillshade', type: 'hillshade', source: 'elevation', paint: {
         'hillshade-illumination-direction': 300, 'hillshade-exaggeration': .46,
         'hillshade-shadow-color': '#080d0e', 'hillshade-highlight-color': '#778370',
         'hillshade-accent-color': '#1c251d',
       } },
-      { id: 'streams', type: 'line', source: 'basemap', 'source-layer': 'waterway', paint: { 'line-color':['interpolate',['linear'],['zoom'],11,'#32bdbd',16,'#21bab8'], 'line-width': ['interpolate',['exponential',1.6],['zoom'],8,1.4,14,2.8,18,19,20,60], 'line-opacity': .78 } },
+      { id: 'streams', type: 'line', source: 'basemap', 'source-layer': 'waterway', paint: { 'line-color':['interpolate',['linear'],['zoom'],11,'#32bdbd',16,'#21bab8'], 'line-width': ['interpolate',['exponential',1.6],['zoom'],8,1.4,14,2.8,18,19,20,60], 'line-opacity':['match',['get','class'],'river',.24,.78] } },
       { id: 'roads', type: 'line', source: 'basemap', 'source-layer': 'transportation',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
@@ -102,6 +109,8 @@ function addLabel(map, title, coordinates) {
     });
     map.easeTo({...target,duration:motion.matches?0:850});
   };
+  const hideLabel=()=>{element.hidden=map.getZoom()>16.9};
+  map.on('zoom',hideLabel);
   element.onclick=townZoom;
   element.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')townZoom()};
   label.getElement().removeAttribute('aria-label');
@@ -113,34 +122,11 @@ function placeWaterfall(map, coordinates, choose,area) {
   const unit = origin.meterInMercatorCoordinateUnits();
   const label = document.createElement('button');
   label.type = 'button';
-  label.className = 'mystery-marker';
+  label.className = 'mystery-marker quest-marker';
   label.setAttribute('aria-label', 'აღმოაჩინე უცნობი ადგილი');
   label.setAttribute('aria-controls', 'trail-card');
   label.setAttribute('aria-expanded', 'false');
-  label.innerHTML = `
-    <svg viewBox="0 0 48 54" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id="mystery-gold" x2="0" y2="1">
-          <stop stop-color="#fffde1"/>
-          <stop offset=".38" stop-color="#ffed87"/>
-          <stop offset="1" stop-color="#ffb733"/>
-        </linearGradient>
-        <radialGradient id="mystery-light">
-          <stop stop-color="#fffacc"/>
-          <stop offset=".3" stop-color="#ffd750" stop-opacity=".85"/>
-          <stop offset="1" stop-color="#ffac18" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-      <ellipse cx="24" cy="49" rx="16" ry="3.6" fill="url(#mystery-light)"/>
-      <g class="mystery-dust" fill="#ffeb96">
-        <circle cx="6" cy="34" r="1.2"/><circle cx="38" cy="15" r="1"/>
-        <circle cx="42" cy="36" r="1.3"/><circle cx="14" cy="43" r=".8"/>
-      </g>
-      <g class="mystery-glyph" fill="url(#mystery-gold)" stroke="#462904" stroke-width="2.7" paint-order="stroke">
-        <path d="M14 17C14 10.7 18.4 7 24.9 7C31.2 7 35 10.5 35 16C35 20.2 32.6 22.7 29 25C26.7 26.5 25.8 27.5 25.6 30H21.6C21.1 26 22.6 23.7 25.1 21.4C27.2 19.4 28.4 17.9 28.4 15.3C28.4 12.8 27 11.1 24.4 11.1C21.5 11.1 20.3 13.4 20.6 16.4L17.4 20Z"/>
-        <path d="M23.6 32.8L27.6 37L23.6 41.4L19.6 37Z"/>
-      </g>
-    </svg>`;
+  label.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.3 6.35C6.6 4.35 8.05 3 10.22 3c2.2 0 3.61 1.27 3.61 3.19 0 3.02-3.92 3.39-3.92 6.16"/><circle cx="9.91" cy="15.95" r="1.17" fill="currentColor" stroke="none"/></svg>';
   const stage = map.getContainer();
   stage.append(label);
 
@@ -152,8 +138,9 @@ function placeWaterfall(map, coordinates, choose,area) {
     area.gold=label.hidden?null:crest;
     if(label.hidden)return;
     label.style.opacity=crest.opacity;
-    // Align the glow at (24, 49) in the SVG directly with the lip.
-    label.style.transform='translate3d('+(crest.x-24)+'px,'+(crest.y-49)+'px,0)';
+    const detail=Math.min(1,Math.hypot(right-left,bottom-top)/180);
+    label.style.setProperty('--glyph',(17+3*detail)+'px');
+    label.style.transform='translate3d('+(crest.x-22)+'px,'+(crest.y-35-detail*4)+'px,0)';
   };
   const p=map.project(coordinates);
   area.projectFalls(p.x,p.y,p.y,p.y,p.x,p.x,{x:p.x,y:p.y,opacity:1});
@@ -167,12 +154,11 @@ function placeWaterfall(map, coordinates, choose,area) {
     function align(){
       const elevation=map.queryTerrainElevation(coordinates);
       if(area.orbiting||!elevation||map.isMoving()||document.querySelector('.trail-card').hidden||map.getZoom()<14||map.getCenter().distanceTo(maplibregl.LngLat.convert(coordinates))>300)return;
-      if(Math.abs(map.getCameraTargetElevation()-elevation)>1||map.getCenter().distanceTo(maplibregl.LngLat.convert(coordinates))>2)
+      if(Math.abs(map.getCameraTargetElevation()-elevation)>1||Math.abs(map.getPitch()-33)>1||Math.abs(map.getZoom()-zoom)>.1||map.getCenter().distanceTo(maplibregl.LngLat.convert(coordinates))>2)
         map.jumpTo({...target,elevation});
     }
-    map.easeTo({...target,duration:motion.matches?0:950});
-    map.once('idle',align);
     map.once('moveend',()=>requestAnimationFrame(align));
+    map.easeTo({...target,duration:motion.matches?0:950});
   }
   label.addEventListener('click',selectFalls);
   map.on('click',event=>{
@@ -181,7 +167,7 @@ function placeWaterfall(map, coordinates, choose,area) {
     if(x>=Math.min(hit.left,hit.x-18)&&x<=Math.max(hit.right,hit.x+18)&&
        y>=Math.min(hit.top,hit.y-18)&&y<=Math.max(hit.bottom,hit.y+18))selectFalls();
   });
-  import('./waterfall.js?v=38').then(({ mountWaterfall }) => {
+  import('./waterfall.js?v=39').then(({ mountWaterfall }) => {
     mountWaterfall(map,origin,motion,area);
   }).catch((error) => console.warn('3D waterfall unavailable', error));
   return label;
@@ -215,8 +201,38 @@ async function start() {
     container: 'map', style, center: bounds.getCenter(), zoom: 10,
     pixelRatio:Math.min(1.5,devicePixelRatio),maxTileCacheSize:96,
 
+    dragPan:{maxSpeed:0},bearingSnap:0,
     maxZoom: 19, pitch:57, maxPitch:80, dragRotate:true, touchPitch:true, renderWorldCopies: false,
     attributionControl: false,
+  });
+  // Drop only the gesture velocity buffer. Leave intentional camera flights
+  // and audio-driven orbits alone. No secondary rotation after pointer-up.
+  const brake=e=>{if(e.originalEvent)map.handlers?._inertia?.clear?.()};
+  for(const name of ['drag','rotate','pitch','zoom'])map.on(name,brake);
+  // MapLibre otherwise adds another 200ms of wheel easing after input stops.
+  // Combine trackpad deltas once per paint, keeping the cursor as the pivot.
+  let delta=0,wheelFrame=0,pivot;
+  map.on('wheel',e=>{
+    const ev=e.originalEvent;
+    e.preventDefault();ev.preventDefault();
+    const px=ev.deltaY*(ev.deltaMode===1?32:ev.deltaMode===2?360:1);
+    delta-=Math.max(-.65,Math.min(.65,px*(ev.ctrlKey?.012:.0042)));
+    const rect=map.getCanvas().getBoundingClientRect();
+    pivot=map.unproject([ev.clientX-rect.left,ev.clientY-rect.top]);
+    if(!wheelFrame)wheelFrame=requestAnimationFrame(()=>{
+      wheelFrame=0;
+      const z=Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),map.getZoom()+delta));
+      delta=0;
+      if(z!==map.getZoom())map.easeTo({zoom:z,around:pivot,duration:0},{originalEvent:ev});
+    });
+  });
+  // The bundled MapLibre version freezes the DEM target during easeTo.
+  // End that freeze on the same event as the flight. Otherwise the next
+  // gesture begins at the old elevation and produces a second correction.
+  map.on('moveend',()=>{
+    if(map.terrain&&map.getCenterClampedToGround()&&!area.flight&&!map.isMoving()){
+      if(map._elevationFreeze===true)map._elevationFreeze=false;
+    }
   });
   let correcting=false;
   // Clamp the center independently so MapLibre can interpolate terrain elevation.
@@ -277,8 +293,30 @@ async function start() {
     cancel.onclick=dismiss;
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!card.hidden)dismiss()});
     const marker=placeWaterfall(map, region.falls, ()=>{quests.hide();baseAudio.show("ninoskhevi",{id:'ninoskhevi',ll:region.falls,span:150,elevation:946.145},()=>route(false));card.hidden=false},area);
-    import('./sound.js?v=38').then(m=>m.soundscape(map,region.falls,area));
+    import('./sound.js?v=39').then(m=>m.soundscape(map,region.falls,area));
     addLabel(map, 'ლაგოდეხი', region.town);
+    for(const [id,center,zoom,pitch,bearing] of [
+      ['festival',festivalSite,19,52,-12],
+      ['vineyard',area.coords(1320,8792),18.05,55,23]
+    ]){
+      const button=document.getElementById(id);
+      button.disabled=false;
+      button.onclick=()=>{
+        map.stop();quests.hide();resetBase();selection=bounds;
+        const target={center,zoom,pitch,bearing};
+        const point=maplibregl.LngLat.convert(center);
+        const align=()=>{
+          if(map.isMoving()||map.getCenter().distanceTo(point)>2)return;
+          const elevation=map.queryTerrainElevation(point);
+          if(elevation!=null&&(Math.abs(map.getCameraTargetElevation()-elevation)>1||
+            Math.abs(map.getZoom()-zoom)>.05||Math.abs(map.getPitch()-pitch)>.5)){
+            map.jumpTo({...target,elevation});
+          }
+        };
+        map.once('moveend',()=>requestAnimationFrame(align));
+        map.easeTo({...target,duration:motion.matches?0:1100});
+      };
+    }
     document.querySelector('#route-distance').textContent = new Intl.NumberFormat('ka-GE').format(region.trailLengthKm) + ' კმ · ერთი მიმართულებით';
     for (const button of Object.values(controls)) button.disabled = false;
     controls.increase.addEventListener('click', () => map.zoomIn({ duration: duration() }));

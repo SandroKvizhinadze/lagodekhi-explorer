@@ -78,9 +78,9 @@ export function activity(map,origin,area){
 
    const b=map.getBounds();view=[...local(b.getNorthWest()),...local(b.getSouthEast())];
    if(zoom>=10.5)path(area.trail,'walk',true);
-   const layers=zoom<10.5?['streams']:['roads','streams'];
+   const layers=area.world?.valley?(zoom<10.5?[]:['roads']):zoom<10.5?['streams']:['roads','streams'];
    const seen=new Set();
-   for(const f of map.queryRenderedFeatures({layers})){
+   for(const f of layers.length?map.queryRenderedFeatures({layers}):[]){
      const {type,coordinates}=f.geometry,id=f.layer.id,cls=f.properties.class;
      const river=id==='streams',foot=['path','pedestrian','steps','footway','track'].includes(cls);
      if(!river&&!foot&&!['primary','secondary','tertiary','minor','residential','trunk','motorway','service','unclassified'].includes(cls))continue;
@@ -138,7 +138,7 @@ export function activity(map,origin,area){
  }
  return {render(renderer,matrix,time,q){
    const z=map.getZoom();if(!view||Math.abs(z-zoom)>1.4)return;
-   tick.value=time;body.visible=heads.visible=z>=10.5;
+   flow.visible=!area.world?.valley;tick.value=time;body.visible=heads.visible=z>=10.5;
    if(body.visible)animate(time,q);
    camera.projectionMatrix.fromArray(matrix).multiply(world);
    renderer.render(scene,camera);

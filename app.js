@@ -29,7 +29,6 @@ function mapStyle(region) {
         tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
         attribution: '© Mapzen',
       },
-      falls: { type:'geojson',data:point(region.falls) },
       municipality: { type: 'geojson', data: region.boundary },
       outside: { type: 'geojson', data: region.mask },
       trail: { type: 'geojson', data: region.trail },
@@ -47,7 +46,6 @@ function mapStyle(region) {
         'hillshade-accent-color': '#1c251d',
       } },
       { id: 'streams', type: 'line', source: 'basemap', 'source-layer': 'waterway', paint: { 'line-color':['interpolate',['linear'],['zoom'],11,'#32bdbd',16,'#21bab8'], 'line-width': ['interpolate',['exponential',1.6],['zoom'],8,1.4,14,2.8,18,19,20,60], 'line-opacity': .78 } },
-      ...[16,4].map(radius=>({id:'beacon'+radius,type:'circle',source:'falls',paint:{'circle-radius':radius,'circle-color':'#ffd766','circle-blur':radius===16?.85:.06,'circle-opacity':['interpolate',['linear'],['zoom'],12,.94,14.8,0]}})),
       { id: 'roads', type: 'line', source: 'basemap', 'source-layer': 'transportation',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
@@ -143,15 +141,19 @@ function placeWaterfall(map, coordinates, choose,area) {
   const stage = map.getContainer();
   stage.append(label);
 
-  // Only the discovery marker and touch target use screen coordinates.
+  // Keep the pool's hit area independent of the sign above the water.
   let hit;
-  area.projectFalls=(x,y,top,bottom,left,right)=>{
+  area.projectFalls=(x,y,top,bottom,left,right,crest)=>{
     hit={x,y,top,bottom,left,right};
-    label.style.transform='translate3d('+x+'px,'+(Math.min(y,top))+'px,0) translate(-50%,-100%)';
+    label.hidden=!crest || crest.opacity===0;
+    if(label.hidden)return;
+    label.style.opacity=crest.opacity;
+    // Align the glow at (24, 49) in the SVG directly with the lip.
+    label.style.transform='translate3d('+(crest.x-24)+'px,'+(crest.y-49)+'px,0)';
   };
   const p=map.project(coordinates);
-  area.projectFalls(p.x,p.y,p.y,p.y,p.x,p.x);
-  label.addEventListener('click',()=>{
+  area.projectFalls(p.x,p.y,p.y,p.y,p.x,p.x,{x:p.x,y:p.y,opacity:1});
+  function selectFalls(){
     label.setAttribute('aria-expanded','true');
     choose();
     const zoom=Math.min(15.95,Math.log2(Math.min(stage.clientHeight*.34,stage.clientWidth*.64)/(512*unit*110)));
@@ -167,15 +169,14 @@ function placeWaterfall(map, coordinates, choose,area) {
     map.easeTo({...target,duration:motion.matches?0:950});
     map.once('idle',align);
     map.once('moveend',()=>requestAnimationFrame(align));
-  });
+  }
+  label.addEventListener('click',selectFalls);
   map.on('click',event=>{
     const {x,y}=event.point;
-    const beacon=map.project(coordinates);
-    if(map.getZoom()<14.8&&Math.hypot(x-beacon.x,y-beacon.y)<=18){label.click();return}
     if(x>=Math.min(hit.left,hit.x-18)&&x<=Math.max(hit.right,hit.x+18)&&
-       y>=Math.min(hit.top,hit.y-18)&&y<=Math.max(hit.bottom,hit.y+18))label.click();
+       y>=Math.min(hit.top,hit.y-18)&&y<=Math.max(hit.bottom,hit.y+18))selectFalls();
   });
-  import('./waterfall.js?v=27').then(({ mountWaterfall }) => {
+  import('./waterfall.js?v=29').then(({ mountWaterfall }) => {
     mountWaterfall(map,origin,motion,area);
   }).catch((error) => console.warn('3D waterfall unavailable', error));
   return label;

@@ -98,7 +98,7 @@ export function activity(map,origin,area){
    upload(flow);
  }
  let timer;
- function queue(){if(!timer)timer=setTimeout(()=>{timer=null;if(!map.isMoving()){rebuild();map.triggerRepaint()}},180)}
+ function queue(){if(area.orbiting)return;if(!timer)timer=setTimeout(()=>{timer=null;if(!map.isMoving()){rebuild();map.triggerRepaint()}},180)}
  function onData(e){if(e.sourceId==='basemap'&&e.isSourceLoaded)queue()}
  map.on('groundready',queue);map.on('moveend',queue);map.on('sourcedata',onData);queue();
  function animate(time,quality){

@@ -44,7 +44,12 @@ export function cover(data,index,x,y){
 
 // No camera, feature queries or density budget. Each stand has one permanent
 // array shared by its near meshes and distant representation.
-export function makeStands(data,exaggeration){
+// The handcrafted groves already occupy these plots. Keep all unrelated
+// roots fixed, including those standing in front of the landmark.
+export function inPlot(plots,x,y){
+  return plots?.some(p=>((x-p.x)/p.w)**2+((y-p.y)/p.d)**2<1);
+}
+export function makeStands(data,exaggeration,plots=[]){
   const groups=new Map();
   for(let i=0;i<data.ids.length;i++){
     const id=data.ids[i],col=id%data.cols,row=Math.floor(id/data.cols);
@@ -58,10 +63,11 @@ export function makeStands(data,exaggeration){
   for(const group of groups.values()){
     let n=0;
     for(const {index,x,y} of group.cells){
+      const near=plots.filter(p=>x<p.x+p.w&&x+BLOCK>p.x-p.w&&y<p.y+p.d&&y+BLOCK>p.y-p.d);
       for(let v=0;v<16;v++)for(let u=0;u<16;u++){
         const code=seed(x/12+u,y/12+v);
         const a=12*u+2+(code&7),b=12*v+2+((code>>>8)&7);
-        if(cover(data,index,a>>2,b>>2)!==2)continue;
+        if(cover(data,index,a>>2,b>>2)!==2||(near.length&&inPlot(near,x+a,y+b)))continue;
         scratch[n++]=x+a;scratch[n++]=y+b;
         scratch[n++]=Math.round(heightAt(data,x+a,y+b)*exaggeration*4);
       }
@@ -79,7 +85,7 @@ export function makeStands(data,exaggeration){
   }
   const heights8=new Uint8Array(count);
   for(let i=0;i<count;i++)heights8[i]=seed(points[i*3],points[i*3+1])&255;
-  return {...data,stands,points,heights8};
+  return {...data,stands,points,heights8,plots};
 }
 
 // Sub-metre offsets are keyed by the fixed 4 m ground cell. Movement never
@@ -92,17 +98,17 @@ export function groundSamples(data,cell,visit){
   }
 }
 
-export async function loadWorld(exaggeration){
+export async function loadWorld(exaggeration,plots){
   const response=await fetch(new URL('./lagodekhi.bin',import.meta.url));
   if(!response.ok)throw Error('Could not load landscape');
   const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
-  return makeStands(readWorld(await new Response(stream).arrayBuffer()),exaggeration);
+  return makeStands(readWorld(await new Response(stream).arrayBuffer()),exaggeration,plots);
 }
 
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
   self.onmessage=async({data})=>{
     try{
-      const d=await loadWorld(data);
+      const d=await loadWorld(data.exaggeration,data.plots);
       self.postMessage(d,[d.land.buffer,d.points.buffer,d.heights8.buffer,d.buildings.buffer]);
     }catch(error){self.postMessage({error:String(error)})}
   };

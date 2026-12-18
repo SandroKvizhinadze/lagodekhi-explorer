@@ -1,4 +1,4 @@
-import {story} from './stories.js?v=37';
+import {story} from './stories.js?v=38';
 // The marker order matches the DEM and OSM snapshot in treks.json.
 export const places=[
   {id:'lake',title:'შავკლდის ტბა',name:'Black Rock Lake',top:58,span:480,icon:'M2 14l7-10 6 8 3-4 4 6M6 9l3 1 2-2M3 17q2 2 5 0t5 0t5 0t4 0M5 21h14'},
@@ -37,7 +37,10 @@ export function layout(list,width,height,obstacles){
   const occupied=obstacles.slice();
   for(const q of list){
     const el=q.el;
-    el.hidden=!q.visible||q.ax<0||q.ax>width||q.ay<0||q.ay>height+20;
+    const t=Math.max(0,Math.min(1,(q.spanPx-43)/44));
+    q.markerAlpha=1-t*t*(3-2*t);
+    el.style.opacity=q.markerAlpha;
+    el.hidden=!q.markerAlpha||!!q.occluded||!q.visible||q.ax<0||q.ax>width||q.ay<0||q.ay>height+20;
     if(el.hidden)continue;
     const detail=Math.min(1,q.spanPx/120);
     const size=width<550?30:33,base=q.ay-13-4*detail;
@@ -86,8 +89,9 @@ export function createQuests(map,area,region,data,motion,resetBase){
   const stage=map.getContainer(),card=makeCard(),$=s=>card.querySelector(s);
   const routeButton=$('.q-route'),check=$('.q-check'),note=$('.q-note');
   const list=data.map((item,i)=>({...item,...places[i],index:i}));
-  const recording=story(card);
+  const recording=story(card,map,area);
   let selected=null,showing=false,serial=0;
+  let cancelAlignment=()=>{};
   const original=region.trail.geometry.coordinates;
   function setSource(track){
     map.getSource('trail').setData({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:track}});
@@ -102,9 +106,9 @@ export function createQuests(map,area,region,data,motion,resetBase){
   }
   function hide(){
     if(!selected)return;
-    serial++;unpin();selected.el.setAttribute('aria-expanded','false');
+    serial++;recording.stop();unpin();selected.el.setAttribute('aria-expanded','false');
     route(false);setSource(original);
-    recording.stop();selected=null;card.hidden=true;
+    selected=null;card.hidden=true;
     map.setPaintProperty('trail-line','line-color','#dcfa91');
   }
   function state(q){
@@ -118,11 +122,13 @@ export function createQuests(map,area,region,data,motion,resetBase){
   }
   const neutral={top:0,left:0,bottom:0,right:0};
   function unpin(){
+    cancelAlignment();
     area.flight=null;
     map.setCenterClampedToGround(true);
     if(map.getPadding().bottom||map.getPadding().left)map.jumpTo({padding:neutral});
   }
   function visit(q){
+    cancelAlignment();
     const token=++serial;
     map.stop();
     const space=Math.min(stage.clientWidth*.73,Math.max(128,(stage.clientHeight-card.offsetHeight)*.75),425);
@@ -151,6 +157,23 @@ export function createQuests(map,area,region,data,motion,resetBase){
       map.jumpTo({...target,elevation});
       map.setCenterClampedToGround(true);
     };
+    // A coarse DEM may trigger MapLibre's camera collision correction while
+    // approaching a gorge. Realign once after the ground under the site loads.
+    // Never override a manual pan, zoom, or rotation.
+    const interrupt=e=>{if(e.originalEvent)cancelAlignment()};
+    const settled=()=>{
+      if(token!==serial||map.isMoving()||selected!==q||showing)return;
+      const ground=map.queryTerrainElevation(q.ll);
+      if(ground==null||Math.abs(ground-elevation)>2)return;
+      cancelAlignment();
+      if(Math.abs(map.getZoom()-zoom)>.2||Math.abs(map.getPitch()-target.pitch)>4)align();
+    };
+    const timeout=setTimeout(()=>cancelAlignment(),10000);
+    cancelAlignment=()=>{
+      clearTimeout(timeout);map.off('groundready',settled);map.off('movestart',interrupt);
+      cancelAlignment=()=>{};
+    };
+    map.on('movestart',interrupt);map.on('groundready',settled);
     if(motion.matches){align();return}
     map.once('moveend',()=>{
       area.flight=null;
@@ -169,7 +192,7 @@ export function createQuests(map,area,region,data,motion,resetBase){
     map.fitBounds(box,{padding,pitch:0,bearing:0,linear:true,duration:motion.matches?0:800,maxZoom:15});
   }
   function open(q){
-    hide();resetBase();selected=q;recording.show(q.id);
+    hide();resetBase();selected=q;recording.show(q.id,q,()=>{serial++;cancelAlignment();area.flight=null;route(false)});
     q.el.setAttribute('aria-expanded','true');
     card.hidden=false;
     $('.quest-icon').innerHTML=svg(q.icon);
@@ -209,7 +232,7 @@ export function createQuests(map,area,region,data,motion,resetBase){
     layout(list,width,height,busy);
   };
   map.on('resize',()=>{
-    if(!selected)return;
+    if(!selected||card.classList.contains('listening'))return;
     const q=selected;
     if(showing)trailView(q);
     else visit(q);

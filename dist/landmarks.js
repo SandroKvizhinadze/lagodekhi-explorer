@@ -1,5 +1,5 @@
 import {Points,BufferGeometry,BufferAttribute,DynamicDrawUsage,ShaderMaterial,AdditiveBlending,Camera,Scene,Raycaster,Matrix4,Vector3} from './vendor/three.module.min.js';
-import {artMaterials,build} from './dioramas.js?v=37';
+import {artMaterials,build} from './dioramas.js?v=38';
 
 export function transform(origin){
   const unit=origin.meterInMercatorCoordinateUnits();
@@ -7,8 +7,8 @@ export function transform(origin){
     .scale({x:unit,y:-unit,z:unit}).multiply(new Matrix4().makeRotationX(Math.PI/2));
 }
 
-// Screen-space point sprites share one material and one draw call. The map
-// renders into a transparent canvas, so fade both the light and its alpha.
+// Screen-space point sprites share one material and one draw call. Only these
+// screen-space controls are intentionally outside the world depth test.
 export function markerLights(quests){
   const scene=new Scene(),camera=new Camera();
   const geometry=new BufferGeometry();
@@ -53,7 +53,7 @@ export function markerLights(quests){
         // The glyph and glow share this clock, including reduced-motion mode.
         q.el.firstElementChild.style.translate='0 '+dy.toFixed(2)+'px';
         centers.setXYZ(n,q.orbX/w-1,1-(q.orbY+dy)/h,q.diameter*ratio);
-        intensity.setX(n++,q.date?-.54*pulse:pulse);
+        intensity.setX(n++,(q.markerAlpha??1)*(q.date?-.54*pulse:pulse));
       }
       if(!n)return;
       geometry.setDrawRange(0,n);
@@ -113,7 +113,7 @@ export function landmarks(map,area,canvas){
     if(!w||!h)return;
     for(let i=active.length-1;i>=0;i--){
       const {q,camera,group}=active[i];
-      if(Math.hypot(x-q.sx,y-q.sy)>Math.max(13,q.spanPx*1.1))continue;
+      if(q.occluded||Math.hypot(x-q.sx,y-q.sy)>Math.max(13,q.spanPx*1.1))continue;
       const inv=camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       const a=new Vector3(x/w-1,1-y/h,-1).applyMatrix4(inv);
       const b=new Vector3(x/w-1,1-y/h,1).applyMatrix4(inv);
@@ -126,15 +126,14 @@ export function landmarks(map,area,canvas){
   map.on('click',clicked);
   return {
     project,
-    render(renderer,seconds){
+    render(renderer,seconds,occlusion){
       for(const {scene,camera,q,lens} of active){
         if(q.spanPx>=13){
           materials.time.value=seconds;
           materials.pixels.value=lens*canvas.width/(2*w);
           materials.haze.uniformsNeedUpdate=true;
         }
-        renderer.clearDepth();
-        renderer.render(scene,camera);
+        occlusion.draw(renderer,scene,camera,q,q.spanPx);
       }
     },
     drawLights(renderer,seconds){lights.render(renderer,seconds,w,h)},

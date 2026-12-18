@@ -1,10 +1,10 @@
-const name = 'lagodekhi-shell-v37';
-const files = ['./stories.js?v=37','./treks.json','./dioramas.js?v=37','./landmarks.js?v=37','./quests.js?v=37',
-  './lagodekhi.bin','./world-data.js?v=27','./region.js?v=27','./life.js?v=27',
-  './index.html','./style.css?v=37','./app.js?v=37','./region.json','./manifest.webmanifest',
+const name = 'lagodekhi-shell-v38';
+const files = ['./player.js?v=38','./visibility.js?v=38','./foundations.js?v=38','./surface.js?v=38','./stories.js?v=38','./treks.json','./dioramas.js?v=38','./landmarks.js?v=38','./quests.js?v=38',
+  './lagodekhi.bin','./world-data.js?v=38','./region.js?v=27','./life.js?v=38',
+  './index.html','./style.css?v=38','./app.js?v=38','./region.json','./manifest.webmanifest',
   './icon.svg','./icon-192.png','./icon-512.png','./vendor/maplibre-gl.js',
   './vendor/maplibre-gl.css','./vendor/georgian.woff2',
-  './sound.js?v=27','./forest.js?v=27','./waterfall.js?v=37','./vendor/three.module.min.js','./vendor/three.core.min.js',
+  './sound.js?v=38','./forest.js?v=38','./waterfall.js?v=38','./vendor/three.module.min.js','./vendor/three.core.min.js',
 ];
 const urls = new Set(files.map((path) => new URL(path, self.registration.scope).href));
 self.addEventListener('install', (event) => {

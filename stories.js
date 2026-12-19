@@ -1,4 +1,4 @@
-import {player} from './player.js?v=42';
+import {player} from './player.js?v=43';
 const root='/api/stories',headers={'X-Story':'1'};
 let access,loading;
 async function sync(){

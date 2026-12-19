@@ -1,6 +1,6 @@
 import {heightAt} from './world-data.js?v=41';
 const deg=Math.PI/180;
-export const storyAngle=(bearing,seconds)=>bearing+seconds*(360/60);
+export const storyAngle=(bearing,seconds)=>bearing+seconds*(360/120);
 
 // The camera travels through a continuous periodic envelope. Survey ahead
 // along each ray so an approaching ridge lifts the eye before the crossing.

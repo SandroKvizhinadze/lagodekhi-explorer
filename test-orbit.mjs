@@ -26,7 +26,7 @@ for(const [w,h] of [[300,649],[390,844],[844,390],[1440,900]]){
     const zoom=Math.min(19,Math.log2(Math.min(w*.68,h*.45,490)/(512*unit*site.span)));
     const base=site.elevation*1.9;
     const frame=orbitView(map,area,site,{elevation:base,zoom,pitch:45});
-    for(let i=0;i<=2*60*20;i++){
+    for(let i=0;i<=2*120*20;i++){
       const {pitch,zoom:z,bearing}=frame(storyAngle(17,i/20),.05);
       const d=lens/(512*unit*2**z),horizontal=d*Math.sin(pitch*rad);
       const clearance=base+d*Math.cos(pitch*rad)-map.queryTerrainElevation([x-horizontal*Math.sin(bearing*rad),y+horizontal*Math.cos(bearing*rad)]);

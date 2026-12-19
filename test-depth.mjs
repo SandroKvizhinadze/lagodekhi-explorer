@@ -84,9 +84,9 @@ for(const [kind,channel] of [['falls','cascade'],['lake','shore'],['birds','grov
 assert.equal(timeText(61.33),'1:01');assert.equal(timeText(NaN),'0:00');
 for(const seconds of [12,60,150]){
   assert.equal(storyAngle(-17,0,seconds),-17);
-  assert.equal(storyAngle(-17,48,seconds),343);
-  assert.equal(storyAngle(-17,96,seconds),703);
-  assert.equal(storyAngle(-17,120,seconds),883);
+  assert.equal(storyAngle(-17,30,seconds),163);
+  assert.equal(storyAngle(-17,60,seconds),343);
+  assert.equal(storyAngle(-17,120,seconds),703);
 }
 assert.doesNotMatch(source('player.js'),/audio\.currentTime\s*=|type="range"/);
 console.log('Close marker fade, audio range and continuous independent orbit passed.');

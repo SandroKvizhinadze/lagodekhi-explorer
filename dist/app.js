@@ -1,8 +1,8 @@
 import {surfaces} from './winter.js?v=41';
 import {festivalSite} from './festival.js?v=41';
 import {prepareFoundations} from './foundations.js?v=41';
-import {story} from './stories.js?v=41';
-import {createQuests} from './quests.js?v=41';
+import {story} from './stories.js?v=42';
+import {createQuests} from './quests.js?v=42';
 const terrainExaggeration=1.9;
 const controls = {
   increase: document.querySelector('#zoom-in'),

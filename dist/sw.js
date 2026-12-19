@@ -1,7 +1,7 @@
-const name = 'lagodekhi-shell-v41';
-const files = ['./winter.js?v=41','./snowpack.png','./ground1.png','./ground2.png','./ground3.png','./ground4.png','./ground5.png','./ground6.png','./orbit.js?v=41','./song.js?v=41','./flights.js?v=41','./audio-credits.txt','./festival.js?v=41','./sky.js?v=41','./countryside.js?v=41','./wildsounds.js?v=41','./parcels.json','./valley.png','./valley.bin','./player.js?v=41','./visibility.js?v=41','./foundations.js?v=41','./surface.js?v=41','./stories.js?v=41','./treks.json','./dioramas.js?v=41','./landmarks.js?v=41','./quests.js?v=41',
+const name = 'lagodekhi-shell-v42';
+const files = ['./winter.js?v=41','./snowpack.png','./ground1.png','./ground2.png','./ground3.png','./ground4.png','./ground5.png','./ground6.png','./orbit.js?v=42','./song.js?v=41','./flights.js?v=41','./audio-credits.txt','./festival.js?v=41','./sky.js?v=41','./countryside.js?v=41','./wildsounds.js?v=41','./parcels.json','./valley.png','./valley.bin','./player.js?v=42','./visibility.js?v=41','./foundations.js?v=41','./surface.js?v=41','./stories.js?v=42','./treks.json','./dioramas.js?v=41','./landmarks.js?v=41','./quests.js?v=42',
   './lagodekhi.bin','./world-data.js?v=41','./region.js?v=27','./life.js?v=41',
-  './index.html','./style.css?v=41','./app.js?v=41','./region.json','./manifest.webmanifest',
+  './index.html','./style.css?v=41','./app.js?v=42','./region.json','./manifest.webmanifest',
   './icon.svg','./icon-192.png','./icon-512.png','./vendor/maplibre-gl.js',
   './vendor/maplibre-gl.css','./vendor/georgian.woff2',
   './sound.js?v=41','./forest.js?v=41','./waterfall.js?v=41','./vendor/three.module.min.js','./vendor/three.core.min.js',

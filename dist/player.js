@@ -1,9 +1,9 @@
+import {storyAngle,orbitView} from './orbit.js?v=41';
+export {storyAngle};
 const svg=path=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>';
 const play=svg('M7 4.5 19 12 7 19.5Z'),pause=svg('M6.5 5h3v14h-3zM14.5 5h3v14h-3z');
 export const timeText=t=>Number.isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';
-export function storyAngle(start,elapsed,duration){
-  return start+360*Math.min(1,Math.max(0,Number.isFinite(duration)&&duration>0?elapsed/duration:0));
-}
+
 export function player(row,audio,map,area,onClose){
   const box=document.createElement('div');
   box.className='narrator';box.hidden=true;
@@ -15,8 +15,7 @@ export function player(row,audio,map,area,onClose){
   box.innerHTML=`
     <button type="button" class="voice-toggle" aria-label="მოსმენა">${play}</button>
     <div class="record">
-      <div class="waveform">${shape}${shape}
-        <input type="range" min="0" max="1000" step="1" value="0" aria-label="ჩანაწერის პოზიცია">
+      <div class="waveform" role="progressbar" aria-label="ჩანაწერის პოზიცია" aria-valuemin="0" aria-valuemax="100">${shape}${shape}
       </div>
       <div class="timings"><time>0:00</time><time>0:00</time></div>
     </div>
@@ -26,14 +25,13 @@ export function player(row,audio,map,area,onClose){
     <button type="button" class="voice-close" title="მოსმენის დასრულება" aria-label="მოსმენის დასრულება">${svg('M6 6l12 12M6 18 18 6')}</button>`;
   row.prepend(box);
   const [toggle,,turn,close]=box.children;
-  const scrub=box.querySelector('input'),[elapsed,total]=box.querySelectorAll('time');
+  const scrub=box.querySelector('.waveform'),[elapsed,total]=box.querySelectorAll('time');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let place,enabled=false,start=0,frame=0,running=false,centered=false,view,previousPadding;
+  let place,enabled=false,start=0,frame=0,last=0,clock=0,running=false,centered=false,view,previousPadding;
   function progress(){
     const {currentTime:t,duration:d}=audio;
     const pct=d>0&&Number.isFinite(d)?Math.min(1,t/d):0;
-    scrub.disabled=!(d>0&&Number.isFinite(d));
-    scrub.value=Math.round(1000*pct);
+    scrub.setAttribute('aria-valuenow',Math.round(100*pct));
     scrub.setAttribute('aria-valuetext',timeText(t)+' / '+timeText(d));
     box.style.setProperty('--progress',pct*100+'%');
     elapsed.textContent=timeText(t);total.textContent=timeText(d);
@@ -44,8 +42,8 @@ export function player(row,audio,map,area,onClose){
     if(!enabled){centered=false;stopCamera()}
   }
   function stopCamera(){
-    cancelAnimationFrame(frame);frame=0;
-    if(area.orbiting){area.orbiting=false;map.fire('groundready')}
+    cancelAnimationFrame(frame);frame=0;last=0;
+    if(area.orbiting){area.orbiting=false;map.setCenterClampedToGround(true);map.fire('groundready')}
   }
   function frameView(){
     const card=row.parentElement,w=map.getContainer().clientWidth,h=map.getContainer().clientHeight;
@@ -54,21 +52,22 @@ export function player(row,audio,map,area,onClose){
     const space=Math.max(90,Math.min((w-left)*.68,(h-bottom)*.63,490));
     const units=maplibregl.MercatorCoordinate.fromLngLat(place.ll).meterInMercatorCoordinateUnits();
     const zoom=Math.min(19,Math.log2(space/(512*place.span*units)));
-    return {center:place.ll,zoom,pitch:place.id==='lake'?34:place.id==='rocho'?32:38,
+    return {center:place.ll,zoom,pitch:place.id==='lake'?39:45,
       padding:{left,right:0,top:0,bottom:Math.round(bottom*(place.id==='ninoskhevi'?.53:1))},
-      elevation:place.elevation*area.exaggeration};
+      elevation:place.elevation*area.exaggeration+({ninoskhevi:26,rocho:2.9,lake:3,meteo:2.4,demidov:2.4,reserve:3.6}[place.id]||0)};
   }
-  function tick(){
+  function tick(now){
     frame=0;
     if(!enabled||!running||box.hidden||document.hidden)return;
     if(!centered){
-      map.stop();map.setCenterClampedToGround(true);
+      map.stop();map.setCenterClampedToGround(false);
       previousPadding??={...map.getPadding()};
-      view=frameView();centered=true;
+      view=orbitView(map,area,place,frameView());centered=true;
     }
     area.orbiting=true;
-    const bearing=storyAngle(start,audio.currentTime,audio.duration);
-    map.jumpTo({...view,bearing});
+    const dt=last?Math.min(.08,(now-last)*.001):0;
+    last=now;clock+=dt;
+    map.jumpTo(view(storyAngle(start,clock),dt));
     frame=requestAnimationFrame(tick);
   }
   function begin(){
@@ -79,7 +78,7 @@ export function player(row,audio,map,area,onClose){
     running=playing;area.narrating=playing;area.soundUpdate?.();
     toggle.innerHTML=playing?pause:play;
     toggle.setAttribute('aria-label',playing?'პაუზა':'მოსმენა');
-    if(playing)begin();else stopCamera();
+    if(playing){centered=false;begin()}else stopCamera();
   }
   function reset(){
     if(box.hidden)return;
@@ -91,7 +90,7 @@ export function player(row,audio,map,area,onClose){
   function open(target){
     place=target;
     row.parentElement.classList.add('listening');
-    box.hidden=false;centered=false;start=map.getBearing();
+    box.hidden=false;centered=false;start=map.getBearing();clock=0;
     rotation(!reduced.matches);progress();
   }
   function interrupt(){if(!box.hidden&&enabled)rotation(false)}
@@ -102,20 +101,17 @@ export function player(row,audio,map,area,onClose){
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();else begin()});
   turn.onclick=()=>{
     if(enabled)return rotation(false);
-    start=map.getBearing()-storyAngle(0,audio.currentTime,audio.duration);
+    start=map.getBearing();clock=0;
     rotation(true);begin();
   };
   toggle.onclick=()=>{if(audio.paused)audio.play().catch(()=>state(false));else audio.pause()};
   close.onclick=onClose;
-  scrub.oninput=()=>{
-    if(Number.isFinite(audio.duration)){audio.currentTime=audio.duration*Number(scrub.value)/1000;progress()}
-  };
+
   for(const event of ['durationchange','timeupdate','loadedmetadata'])audio.addEventListener(event,progress);
   audio.onplaying=()=>state(true);
   audio.onpause=audio.onwaiting=()=>state(false);
   audio.onended=()=>{
     if(box.hidden)return;
-    if(centered&&enabled&&!document.hidden)map.jumpTo({...view,bearing:start});
     state(false);progress();
   };
   return {open,reset};

@@ -1,7 +1,8 @@
-import {festivalSite} from './festival.js?v=40';
-import {prepareFoundations} from './foundations.js?v=40';
-import {story} from './stories.js?v=40';
-import {createQuests} from './quests.js?v=40';
+import {surfaces} from './winter.js?v=41';
+import {festivalSite} from './festival.js?v=41';
+import {prepareFoundations} from './foundations.js?v=41';
+import {story} from './stories.js?v=41';
+import {createQuests} from './quests.js?v=41';
 const terrainExaggeration=1.9;
 const controls = {
   increase: document.querySelector('#zoom-in'),
@@ -42,7 +43,7 @@ function mapStyle(region) {
       start: { type: 'geojson', data: point(region.trail.geometry.coordinates[0]) },
     },
     layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': '#141819' } },
+      { id: 'background', type: 'background', paint: { 'background-color': '#495d3e' } },
       {id:'valley',type:'raster',source:'valley',paint:{'raster-opacity':['interpolate',['linear'],['zoom'],9,.59,13,1],'raster-fade-duration':0}},
       { id: 'landcover', type: 'fill', source: 'basemap', 'source-layer': 'landcover', paint: { 'fill-color':['interpolate',['linear'],['zoom'],11,['match',['get','class'],['wood','forest'],'#18513f','farmland','#566b35','grass','#597741','#283a2b'],16,['match',['get','class'],'wood','#39654a','grass','#769950','farmland','#859751','rock','#686553','#496949']], 'fill-opacity': .82 } },
       { id: 'landuse', type: 'fill', source: 'basemap', 'source-layer': 'landuse', paint: { 'fill-color':['match',['get','class'],'residential','#557442','#30342d'], 'fill-opacity': .36 } },
@@ -59,8 +60,8 @@ function mapStyle(region) {
       { id: 'roads', type: 'line', source: 'basemap', 'source-layer': 'transportation',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': ['match', ['get','class'], ['motorway','trunk','primary'], '#6a715e', ['secondary','tertiary'], '#50584d', '#363f39'],
-          'line-width': ['interpolate', ['exponential',1.8], ['zoom'], 8,.65,12,1.25,14,2.4,16,['match',['get','class'],['path','track','pedestrian'],2.2,6.8],19,['match',['get','class'],['path','track','pedestrian'],10,['primary','secondary','trunk'],78,51]],
+          'line-color': ['match', ['get','class'], ['path','track','pedestrian','steps','footway'],'#927c59', ['motorway','trunk','primary'], '#6a715e', ['secondary','tertiary'], '#50584d', '#363f39'],
+          'line-width': ['interpolate', ['exponential',1.8], ['zoom'], 8,.65,12,1.25,14,2.4,16,['match',['get','class'],['path','track','pedestrian'],2.2,6.8],19,['match',['get','class'],['path','track','pedestrian','steps','footway'],7,['primary','secondary','trunk'],78,51]],
         },
       },
       { id: 'villages', type: 'symbol', source: 'basemap', 'source-layer': 'place',
@@ -167,7 +168,7 @@ function placeWaterfall(map, coordinates, choose,area) {
     if(x>=Math.min(hit.left,hit.x-18)&&x<=Math.max(hit.right,hit.x+18)&&
        y>=Math.min(hit.top,hit.y-18)&&y<=Math.max(hit.bottom,hit.y+18))selectFalls();
   });
-  import('./waterfall.js?v=40').then(({ mountWaterfall }) => {
+  import('./waterfall.js?v=41').then(({ mountWaterfall }) => {
     mountWaterfall(map,origin,motion,area);
   }).catch((error) => console.warn('3D waterfall unavailable', error));
   return label;
@@ -186,12 +187,18 @@ async function start() {
   const area=municipality(region);
   area.exaggeration=terrainExaggeration;
   const style=mapStyle(region);
+  for(const [id,corners] of Object.entries(surfaces)){
+    style.sources[id]={type:'image',url:url(id+'.png').href,coordinates:corners};
+    style.layers.splice(style.layers.findIndex(l=>l.id==='water'),0,{
+      id,type:'raster',source:id,paint:{'raster-fade-duration':0,'raster-opacity':id==='snowpack'?
+        .98:['interpolate',['linear'],['zoom'],11,0,14,1]}});
+  }
   for(const id of ['basemap','elevation','relief'])style.sources[id].bounds=region.bounds.flat();
 
   for(const layer of style.layers)if(['trail-line','trail-halo','trailhead'].includes(layer.id))layer.layout={...layer.layout,visibility:'none'};
   const map = new maplibregl.Map({
     // Clamp interpolated centers without interrupting the animation with jumpTo.
-    transformRequest:prepareFoundations(tiers),
+    transformRequest:prepareFoundations([...tiers,{ll:region.falls,elevation:946.145},{ll:festivalSite,elevation:463.7}]),
     transformCameraUpdate:tr=>{
       const next=area.flight?area.flight(tr):{};
       const center=area.constrain(tr.center);
@@ -293,7 +300,7 @@ async function start() {
     cancel.onclick=dismiss;
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!card.hidden)dismiss()});
     const marker=placeWaterfall(map, region.falls, ()=>{quests.hide();baseAudio.show("ninoskhevi",{id:'ninoskhevi',ll:region.falls,span:150,elevation:946.145},()=>route(false));card.hidden=false},area);
-    import('./sound.js?v=40').then(m=>m.soundscape(map,region.falls,area));
+    import('./sound.js?v=41').then(m=>m.soundscape(map,region.falls,area));
     addLabel(map, 'ლაგოდეხი', region.town);
     for(const [id,center,zoom,pitch,bearing] of [
       ['festival',festivalSite,19,52,-12],

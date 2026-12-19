@@ -1,12 +1,7 @@
+import {lullaby} from './song.js?v=41';
 // Recordings and licensing are listed in audio-credits.txt. Only the current
 // habitat and the rotor flyby need to be resident on mobile.
-const beds={
-  falls:{cascade:.8},lake:{shore:.53},stream:{brook:.64},
-  birds:{grove:.61},wild:{woods:.56},
-  village:{children:.46,grove:.15},field:{tractor:.42,grove:.17},
-  party:{gathering:.36,children:.32}
-};
-const calls={wild:['wolves',.39,37],village:['rooster',.34,24],party:['cheer',.49,17]};
+const levels={cascade:.069,shore:.052,brook:.048,woods:.058,grove:.056,tractor:.028};
 
 // Blend once in decoded PCM, across both encoder boundaries. The final
 // sample flows directly into loopStart, even with decoder padding.
@@ -27,10 +22,12 @@ export function seam(buffer){
 export function fieldRecordings(ctx){
   const buffers=new Map(),playing=new Map();
   const master=ctx.createGain();
-  const land=ctx.createStereoPanner?.()||ctx.createGain();
+  const land=ctx.createGain();
   const sky=ctx.createStereoPanner?.()||ctx.createGain();
   land.connect(master);sky.connect(master);master.connect(ctx.destination);
-  let current='',volume=0,alarm,ended=false,quiet=false,ducked=false;
+  const music=lullaby(ctx,master);
+  let ended=false,quiet=false,ducked=false;
+  music.level(.024);
   const stopRequests=new AbortController();
   function fetchClip(key){
     if(buffers.has(key))return buffers.get(key);
@@ -38,7 +35,7 @@ export function fieldRecordings(ctx){
       .then(res=>{if(!res.ok)throw Error(key);return res.arrayBuffer()})
       .then(bytes=>ctx.decodeAudioData(bytes))
       .then(buffer=>{
-        if(key==='rooster'||key==='wolves'||key==='cheer')return {buffer};
+        if(key==='rooster'||key==='wolves')return {buffer};
         return seam(buffer);
       }).catch(e=>{
         buffers.delete(key);
@@ -79,7 +76,7 @@ export function fieldRecordings(ctx){
         else src.onended=()=>release(key,entry);
         gain.gain.value=0;
         src.connect(gain).connect(rotor?sky:land);
-        fade(gain.gain,entry.level,once?.022:rotor?.055:.28);
+        fade(gain.gain,entry.level,once?.13:rotor?.11:1.3);
         src.start(0,once?0:rotor?2.2:clip.start+Math.random()*(clip.end-clip.start));
       });
       return;
@@ -91,8 +88,8 @@ export function fieldRecordings(ctx){
     if(entry.level===value)return;
     entry.level=value;
     clearTimeout(entry.timeout);
-    if(entry.src)fade(entry.gain.gain,value,rotor?.043:.22);
-    if(!value)entry.timeout=setTimeout(()=>release(key,entry),rotor?410:1850);
+    if(entry.src)fade(entry.gain.gain,value,rotor?.106:1.15);
+    if(!value)entry.timeout=setTimeout(()=>release(key,entry),rotor?920:6800);
   }
   let pan=0;
   function rotors(level,x,rate){
@@ -100,40 +97,36 @@ export function fieldRecordings(ctx){
     if(quiet||ducked||document.hidden)level=0;
     if(!level&&!playing.has('rotor'))return;
     if(level&&Math.abs(x-pan)>.004){fade(sky.pan,x,.045);pan=x}
-    set('rotor',level*.91,rate);
+    set('rotor',level*.079,rate);
   }
-  const nextCall={};
-  function cue(){
-    const spec=calls[current];
-    if(!spec||quiet||ended)return;
-    const [key,amount,gap]=spec,t=ctx.currentTime;
-    if(t>=(nextCall[key]||0)&&volume>.055&&!ducked){
-      set(key,volume*amount,1,true);
-      nextCall[key]=t+gap*(.82+Math.random()*.52);
+  const calls={wolves:{at:13,weight:0},rooster:{at:17,weight:0}};
+  const alarm=setInterval(()=>{
+    if(ended||quiet||ducked||ctx.state!=='running')return;
+    for(const [key,c] of Object.entries(calls)){
+      if(c.weight>.44&&ctx.currentTime>c.at){
+        set(key,c.weight*.022,1,true);
+        c.at=ctx.currentTime+65+Math.random()*55;
+      }
     }
-    alarm=setTimeout(cue,Math.max(1,(nextCall[key]||0)-t)*1000);
-  }
-  function mix(kind,level,position,muted,narrating){
+  },2300);
+  function mix(weights,muted,narrating){
     if(ended)return;
-    if(quiet!==muted){quiet=muted;fade(master.gain,muted?0:1,.025)}
-    if(ducked!==narrating){ducked=narrating;fade(land.gain,ducked?.12:1,.15)}
-    if(quiet||ducked)rotors(0,0,1);
-    if(quiet||level<.003){kind='';level=0}
-    const changed=kind!==current;
-    const bed=beds[kind]||{};
-    if(changed){
-      clearTimeout(alarm);
-      for(const key of playing.keys())if(key!=='rotor'&&!(key in bed))set(key,0);
-      current=kind;
-      if(calls[current])alarm=setTimeout(cue,current==='party'?530:1870);
+    if(quiet!==muted){quiet=muted;fade(master.gain,muted?0:1,.06)}
+    if(ducked!==narrating){
+      ducked=narrating;fade(land.gain,ducked?.12:1,.55);
+      music.level(ducked?.004:.024);
     }
-    volume=level;
-    for(const [key,weight] of Object.entries(bed))set(key,level*weight);
-    fade(land.pan,position,.18);
+    if(quiet||ducked)rotors(0,0,1);
+    for(const [key,volume] of Object.entries(levels))set(key,quiet?0:volume*weights[key]);
+    calls.wolves.weight=weights.wild;
+    calls.rooster.weight=weights.rural;
+    for(const [key,c] of Object.entries(calls)){
+      if(playing.has(key))set(key,quiet?0:c.weight*.022,1,true);
+    }
   }
   fetchClip('rotor');
   return {mix,rotors,dispose(){
-    ended=true;clearTimeout(alarm);stopRequests.abort();
+    ended=true;music.stop();clearInterval(alarm);stopRequests.abort();
     for(const [key,entry] of playing)release(key,entry);
     buffers.clear();master.disconnect();
   }};

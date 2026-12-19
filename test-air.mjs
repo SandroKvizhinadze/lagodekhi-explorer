@@ -33,40 +33,28 @@ let moving=true;
 const layer=sky({getCanvas:()=>({clientWidth:1280,clientHeight:720}),isMoving:()=>moving},area,{matches:false});
 let screen;
 const renderer={render(scene){
-  screen=new Map();
-  for(const mesh of scene.children){
-    const attr=mesh.geometry.attributes.centre;
-    if(!attr||!mesh.visible)continue;
-    for(let i=0;i<mesh.geometry.instanceCount;i++){
-      const [x,y,z]=attr.array.subarray(i*4,i*4+3);
-      screen.set(x+','+y+','+z,mesh.geometry.attributes.flight.array[i*3+1]);
-    }
-  }
+  screen=scene.children[0].count;
 }};
 function frame(x,y,h,t){
   area.altitude=h;
   const z=heightAt(area.world,x,y)*1.9+h;
   const projectionMatrix=new Matrix4().makePerspective(-.6,.6,.34,-.34,1,80000)
     .multiply(new Matrix4().makeTranslation(-x,-y,-z));
-  screen=null;
+  screen=0;
   layer.render(renderer,{projectionMatrix},t);
   return screen;
 }
-const a=frame(411,7972,2000,18);
-assert.ok(a.size>60);
-const c=frame(710,8210,2750,18);
-const shared=[...a.keys()].filter(k=>c.has(k));
-assert.ok(shared.length>a.size*.62);
-for(const key of shared)assert.equal(a.get(key),c.get(key));
-frame(-4500,6550,220,20);
-const returned=frame(411,7972,2000,25);
-const predicted=new Set();
-for(const f of all.flocks)for(const b of f.members){
-  const p=poseAt(area,f,b,25,{});
-  predicted.add([p.x,p.y,p.z].map(Math.fround).join(','));
-}
-for(const k of returned.keys())assert.ok(predicted.has(k));
-assert.deepEqual(frame(411,7972,2000,18),a);
+assert.equal(frame(411,7972,2000,18),0);
+assert.equal(frame(-5100,7000,2750,18),0);
+const near=all.flocks.find(f=>Math.abs(f.x)<3000&&Math.abs(f.y-8000)<2200);
+const b=near.members[0];
+const p=poseAt(area,near,b,18,{});
+const visible=frame(p.x,p.y,225,18);
+assert.ok(visible>0);
+frame(710,8210,2750,18);
+assert.equal(frame(p.x,p.y,225,18),visible);
+assert.deepEqual(poseAt(area,near,b,18,{}),p);
+frame(411,7972,2200,25);
 moving=false;
 frame(411,7972,2200,42);
 for(const age of [1.8,2.9,4,6])frame(411,7972,2200,42+age);
@@ -80,8 +68,8 @@ const samples=new Float32Array(48000*6).map((_,i)=>Math.sin(.035*i));
 const loop=seam({getChannelData:()=>samples,length:samples.length,numberOfChannels:1,sampleRate:48000});
 assert.ok(Math.abs(samples[Math.round(loop.end*48000)-1]-samples[Math.round(loop.start*48000)])<.04);
 const files=readdirSync('dist/audio'),credits=readFileSync('dist/audio-credits.txt','utf8');
-assert.equal(files.length,12);
+assert.equal(files.length,9);assert.ok(!files.some(f=>/children|cheer|gathering/.test(f)));
 for(const path of files){
   assert.ok(credits.includes(path)&&readFileSync('dist/audio/'+path).length>20000);
 }
-console.log('Air passed:',all.count,'distinct NPCs in',all.flocks.length,'flocks,',shared.length,'overlapping poses match at 2km and 2.75km. Flyby pan, gain, rate and 12 audio assets checked.');
+console.log('Air passed:',all.count,'distinct NPCs in',all.flocks.length,'flocks,','nearby birds only. Flyby pan, gain, rate and 9 quiet ambient recordings checked.');

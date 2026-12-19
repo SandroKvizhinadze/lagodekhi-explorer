@@ -1,12 +1,12 @@
-import {sky} from './sky.js?v=40';
-import {festival} from './festival.js?v=40';
-import {countryside} from './countryside.js?v=40';
-import {visibility} from './visibility.js?v=40';
-import {landmarks} from './landmarks.js?v=40';
-import {activity} from './life.js?v=40';
-import {woodland} from './forest.js?v=40';
+import {sky} from './sky.js?v=41';
+import {festival} from './festival.js?v=41';
+import {countryside} from './countryside.js?v=41';
+import {visibility} from './visibility.js?v=41';
+import {landmarks} from './landmarks.js?v=41';
+import {activity} from './life.js?v=41';
+import {woodland} from './forest.js?v=41';
 import {
-  AmbientLight, BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DirectionalLight,
+  AmbientLight, BufferAttribute, BufferGeometry, ConeGeometry, DirectionalLight,
   DoubleSide, Group, HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   Object3D, Camera, Vector3, Matrix4, Scene, InstancedMesh, TorusGeometry, WebGLRenderer,
 } from './vendor/three.module.min.js';
@@ -81,16 +81,11 @@ export function mountWaterfall(map,origin,motion,area){
   scene.add(island);
   const stone = new IcosahedronGeometry(1, 0);
   const cliff = new IcosahedronGeometry(1, 1);
-  const soil = new CylinderGeometry(1, .81, .44, 8);
   const pine = new ConeGeometry(1, 1, 5);
   const rockMaterials = [0x526366, 0x627574, 0x364b4c, 0x71827b]
     .map(color => new MeshStandardMaterial({ color, flatShading: true, roughness: .88 }));
   const greens = [0x8cae4b, 0x557738, 0x365e3b, 0x749752]
     .map(color => new MeshStandardMaterial({ color, flatShading: true }));
-  const bank = new MeshStandardMaterial({ color: 0x374e3e, flatShading: true });
-  const poolMaterial = new MeshStandardMaterial({
-    color: 0x22bbba, emissive: 0x096c72, emissiveIntensity: .55, flatShading: true, roughness: .57,
-  });
   const surfaceMaterial = new MeshStandardMaterial({
     color: 0x51e4d9, emissive: 0x0f9692, emissiveIntensity: .55, roughness: .48, side: DoubleSide,
   });
@@ -119,8 +114,21 @@ export function mountWaterfall(map,origin,motion,area){
     return mesh;
   }
 
-  piece(soil, bank, [0,.06,.13], [1.9,1,1.55], .30);
-  piece(new CylinderGeometry(1, 1.06, .10, 11), poolMaterial, [.12,.30,.61], [1.49,1,.94], .16);
+  // Taper the pool toward the downstream waterway. The outer fan
+  // disappears under the graded stream bed, with no vertical wall.
+  const basin=new BufferGeometry(),bed=[],indices=[],hues=[];
+  for(const [radius,hue,level] of [[0,[.025,.31,.36],.352],[.6,[.05,.56,.6],.351],[.91,[.18,.75,.71],.347],[1,[.19,.48,.46],.323]]){
+    for(let i=0;i<48;i++){
+      const a=i*Math.PI/24,r=radius*(1+.078*Math.sin(a*3)+.045*Math.cos(a*7)+.045*Math.sin(a*11));
+      const k=bed.length/3,j=k+(i===47?-47:1);
+      bed.push(.05+r*Math.cos(a)*1.16,level,.78+r*Math.sin(a)*.87);
+      hues.push(...hue);
+      if(radius)indices.push(k-48,k,j,j,j-48,k-48);
+    }
+  }
+  basin.setAttribute('position',new BufferAttribute(new Float32Array(bed),3));
+  basin.setAttribute('color',new BufferAttribute(new Float32Array(hues),3));basin.setIndex(indices);
+  piece(basin,new MeshBasicMaterial({vertexColors:true,side:DoubleSide}),[0,0,0],[1,1,1]);
   const columns = [
     [-1.17,.80,-.35,.67,.92,.63,2],
     [-.96,1.67,-.57,.62,1.37,.66,0],

@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {readWorld,readValley,makeStands,habitatAt} from './dist/world-data.js';
 import {festivalSite} from './dist/festival.js';
-import {localMix} from './dist/sound.js';
+import {surroundings} from './dist/sound.js';
 import {countryside} from './dist/countryside.js';
 import {Camera} from './dist/vendor/three.module.min.js';
 
@@ -23,11 +23,19 @@ for(const [x,y,w,h,r,vine] of v.fields){
     assert.ok([1,3,6].includes(k),[x,y,k,vine].join(','));
   }
 }
-const area={exaggeration:1.9,local:p=>p[0]===festivalSite[0]&&p[1]===festivalSite[1]?[411,7972]:p,elevation:()=>810,world:makeStands(data,1.9)};
+const area={exaggeration:1.9,local:p=>p[0]===46.275?[595,8074]:p[0]===festivalSite[0]&&p[1]===festivalSite[1]?[411,7972]:p,elevation:()=>810,world:makeStands(data,1.9)};
 assert.ok(area.world.points.length/3>2590000);
-for(const [point,kind] of [[[411,7972],'party'],[[158,8047],'village'],[[1320,8792],'field'],[[1351,9118],'stream'],[[1400,2300],'wild']]){
-  assert.equal(localMix(area,point,17).kind,kind);
-  assert.equal(localMix(area,point,9).level,0);
+for(const [point,key] of [[[1320,8792],'tractor'],[[1351,9118],'brook'],[[1400,2300],'wild']]){
+  assert.ok(surroundings(area,point,17)[key]>.01,key);
+  assert.equal(surroundings(area,point,9)[key],0);
+}
+assert.equal(surroundings(area,[411,7972],17).rural,0);
+for(const point of [[5766,-2764],[0,0],[3010,2518],[7405,2584]])assert.equal(surroundings(area,point,18).rural,0);
+let last;
+for(let x=1200;x<=1460;x+=.5){
+  const blend=surroundings(area,[x,9118],17);
+  if(last)for(const key in blend)assert.ok(Math.abs(last[key]-blend[key])<.045,key);
+  last=blend;
 }
 let center=[1320,8792],zoom=18;
 const land=countryside({getZoom:()=>zoom,getCenter:()=>center},area,{uniforms:{}});

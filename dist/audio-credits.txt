@@ -1,4 +1,5 @@
 Lagodekhi Explorer — გარემოს ხმები / Field recordings
+Background music — an original instrumental score generated locally in Web Audio.
 
 These recordings were excerpted, filtered, level-adjusted, and encoded as MP3.
 Loops are crossfaded during playback. Each edited recording retains the license listed below.
@@ -18,21 +19,6 @@ woods.mp3 — Freesound - Morning birds 1.WAV by Sandermotions
 Freesound
 https://freesound.org/people/Sandermotions/sounds/275989/
 CC0 1.0
-
-children.mp3 — Freesound - SFX kids playing at the distance, london by Elmer_Tom
-Freesound
-https://freesound.org/people/Elmer_Tom/sounds/787590/
-CC0 1.0
-
-cheer.mp3 — Applause ii.ogg
-thore
-https://commons.wikimedia.org/wiki/File:Applause_ii.ogg
-Public domain
-
-gathering.mp3 — Festival concert people crowd.ogg
-stephan
-https://commons.wikimedia.org/wiki/File:Festival_concert_people_crowd.ogg
-Public domain
 
 rooster.mp3 — Young rooster crowing.ogg
 Filo gèn'

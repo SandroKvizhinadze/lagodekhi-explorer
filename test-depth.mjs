@@ -63,7 +63,7 @@ console.log('Shared WebGL depth, tile sampling, fixed footprints and asynchronou
 
 import {layout,places} from './dist/quests.js';
 import {storyAngle,timeText} from './dist/player.js';
-import {habitat} from './dist/sound.js';
+import {landscape} from './dist/sound.js';
 for(const site of places){
   const marker={...site,visible:true,ax:351,ay:280,el:{style:{setProperty(){}}}};
   for(const span of [12,65,100,180,12]){
@@ -75,18 +75,18 @@ for(const site of places){
   marker.occluded=true;layout([marker],640,560,[]);
   assert.equal(marker.el.hidden,true);
 }
-for(const kind of ['falls','lake','birds']){
+for(const [kind,channel] of [['falls','cascade'],['lake','shore'],['birds','grove']]){
   const locations=[{point:1,kind}];
-  const here=(metres,z=17)=>habitat(locations,{distanceTo:()=>metres},z);
-  assert.equal(here(0).kind,kind);assert.equal(here(0).level,1);
-  assert.equal(here(0,9).level,0);assert.equal(here(900).level,0);
-  assert.ok(here(60).level>here(160).level&&here(160).level>0);
+  const here=(metres,z=17)=>landscape({},locations,{distanceTo:()=>metres},z)[channel];
+  assert.equal(here(0),1);assert.equal(here(0,9),0);assert.equal(here(900),0);
+  assert.ok(here(60)>here(160)&&here(160)>0);
 }
 assert.equal(timeText(61.33),'1:01');assert.equal(timeText(NaN),'0:00');
 for(const seconds of [12,60,150]){
   assert.equal(storyAngle(-17,0,seconds),-17);
-  assert.equal(storyAngle(-17,seconds*.5,seconds),163);
-  assert.equal(storyAngle(-17,seconds,seconds),343);
+  assert.equal(storyAngle(-17,48,seconds),343);
+  assert.equal(storyAngle(-17,96,seconds),703);
+  assert.equal(storyAngle(-17,120,seconds),883);
 }
-assert.equal(storyAngle(57,3,NaN),57);
-console.log('Close marker fade, audio range and story rotation passed.');
+assert.doesNotMatch(source('player.js'),/audio\.currentTime\s*=|type="range"/);
+console.log('Close marker fade, audio range and continuous independent orbit passed.');

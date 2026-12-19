@@ -1,4 +1,4 @@
-import {seed,heightAt} from './world-data.js?v=40';
+import {seed,heightAt} from './world-data.js?v=41';
 
 const {sin,cos,PI}=Math, circle=PI*2;
 const spacing=378;

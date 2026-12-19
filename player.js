@@ -1,4 +1,4 @@
-import {storyAngle,orbitView} from './orbit.js?v=41';
+import {storyAngle,orbitView} from './orbit.js?v=42';
 export {storyAngle};
 const svg=path=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>';
 const play=svg('M7 4.5 19 12 7 19.5Z'),pause=svg('M6.5 5h3v14h-3zM14.5 5h3v14h-3z');
@@ -65,9 +65,9 @@ export function player(row,audio,map,area,onClose){
       view=orbitView(map,area,place,frameView());centered=true;
     }
     area.orbiting=true;
-    const dt=last?Math.min(.08,(now-last)*.001):0;
-    last=now;clock+=dt;
-    map.jumpTo(view(storyAngle(start,clock),dt));
+    const dt=last?(now-last)*.001:0;
+    clock+=dt;last=now;
+    map.jumpTo(view(storyAngle(start,clock),Math.min(.08,dt)));
     frame=requestAnimationFrame(tick);
   }
   function begin(){

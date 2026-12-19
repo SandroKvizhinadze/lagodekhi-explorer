@@ -1,4 +1,4 @@
-import {story} from './stories.js?v=41';
+import {story} from './stories.js?v=42';
 // The marker order matches the DEM and OSM snapshot in treks.json.
 export const places=[
   {id:'lake',title:'შავკლდის ტბა',name:'Black Rock Lake',top:58,span:480,icon:'M2 14l7-10 6 8 3-4 4 6M6 9l3 1 2-2M3 17q2 2 5 0t5 0t5 0t4 0M5 21h14'},

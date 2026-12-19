@@ -1,8 +1,8 @@
-import {terrainSurface,surfaceShader} from './surface.js?v=40';
+import {terrainSurface,surfaceShader} from './surface.js?v=41';
 import {Box3,BoxGeometry,BufferAttribute,BufferGeometry,Camera,Color,DoubleSide,
   Float32BufferAttribute,Frustum,InstancedMesh,InstancedBufferAttribute,InstancedBufferGeometry,
   Matrix4,Mesh,MeshBasicMaterial,Object3D,Points,Scene,ShaderMaterial,Sphere,Vector3} from './vendor/three.module.min.js';
-import {BLOCK,loadWorld,heightAt,seed,groundSamples,inPlot} from './world-data.js?v=40';
+import {BLOCK,loadWorld,heightAt,seed,groundSamples,inPlot} from './world-data.js?v=41';
 
 // Never read the viewport's vector tiles for stationary objects. All meshes use
 // the same fixed map coordinates, including the low-cost distant crowns.
@@ -108,8 +108,9 @@ function addBuildings(data,scale,scene,surface){
   for(let i=0;i<a.length;i+=5){
     const x=a[i],y=a[i+1],w=a[i+2],d=a[i+3],angle=a[i+4];
     if(data.valley&&Math.hypot(x-411.057,y-7972.012)<10)continue;
-    // Do not extrude the generic OSM box through the custom Meteo cabin.
-    if(data.plots?.some(p=>p.id==='meteo'&&Math.abs(x-p.x)<4.5&&Math.abs(y-p.y)<3.5))continue;
+    // The surveyed alpine buildings have detailed timber-and-stone meshes.
+    if(data.plots?.some(p=>p.id==='meteo'&&Math.hypot(x-p.x,y-p.y)<23||
+      p.id==='demidov'&&Math.hypot(x-p.x,y-p.y)<25))continue;
     const z=heightAt(data,x,y)*scale,h=Math.min(16,4.5+Math.sqrt(w*d)*.15);
     for(let j=n;j<n+3;j++)ground.setXYZ(j,x,y,z);
     const roof=roofs[Math.abs(Math.round(x+y))%5];
@@ -200,6 +201,7 @@ export function woodland(map,origin,motion,area,preparedWorld){
     const [x,y]=area.local(q.ll),[w,d]=sizes[q.id];
     return {id:q.id,x,y,w,d};
   });
+  plots.push({id:'ninoskhevi',x:7,y:-13,w:43,d:42});
   const surface=terrainSurface(map,origin);
   const uniforms={...surface.uniforms,lens:{value:1},ratio:{value:1},clock:{value:0}};
   const shapes=createShapes(),leaf=detailMaterial(uniforms,false),soil=detailMaterial(uniforms,true),
@@ -234,6 +236,7 @@ export function woodland(map,origin,motion,area,preparedWorld){
       if(inPlot(plots,x,y))return;
       const z=heightAt(data,x,y)*scale;
       const size=.44+.95*((r&255)/255);
+      if(z>2250*scale){if((r&31)<3)stone.push(x,y,z,size);return}
       if(meadow){tuft.push(x,y,z,size);if(r>44000)flower.push(x,y,z,size*.82)}
       else if(r<11500)stone.push(x,y,z,size);
       else{
@@ -266,7 +269,7 @@ export function woodland(map,origin,motion,area,preparedWorld){
   }
   if(preparedWorld)init(preparedWorld);
   else try{
-    worker=new Worker(new URL('./world-data.js?v=40',import.meta.url),{type:'module'});
+    worker=new Worker(new URL('./world-data.js?v=41',import.meta.url),{type:'module'});
     worker.onmessage=e=>{
       if(e.data.error){fallback();return}
       worker.terminate();worker=null;init(e.data);

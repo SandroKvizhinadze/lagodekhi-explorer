@@ -1,53 +1,64 @@
-import {fieldRecordings} from './wildsounds.js?v=40';
-import {habitatAt} from './world-data.js?v=40';
-import {festivalSite} from './festival.js?v=40';
-
-export function localMix(area,center,zoom){
-  if(zoom<12.5||!area.local)return {kind:'',level:0};
-  const [x,y]=area.local(center),[a,b]=area.local(festivalSite);
-  const spread=Math.min(1,(zoom-12.5)/3.15);
-  const party=Math.hypot(x-a,y-b);
-  if(party<126)return {kind:'party',level:spread*Math.min(1,(126-party)/94)};
-  const data=area.world;
-  if(!data?.valley)return {kind:'',level:0};
-  let stream=Infinity,woods=0,dense=0,village=0,fields=0,closest=Infinity;
-  for(let i=-7;i<=7;i++)for(let j=-7;j<=7;j++){
-    const code=habitatAt(data,x+i*8,y+j*8),d=i*i+j*j;
-    if(code===5||code===10)stream=Math.min(stream,d);
-    if(d>42)continue;
-    if(code===2){woods++;closest=Math.min(closest,d)}
-    if(code===4||code===8)village++;
-    if(code===3||code===6)fields++;
+import {heightAt} from './world-data.js?v=41';
+import {fieldRecordings} from './wildsounds.js?v=41';
+// Each land-cover cell contributes to more than one listening area.
+// Compact smooth kernels give adjacent camera positions continuous weights.
+const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
+export function surroundings(area,center,zoom){
+  const weights={grove:0,woods:0,tractor:0,brook:0,wild:0,rural:0};
+  if(zoom<=11.7||!area.world?.valley)return weights;
+  const data=area.world,[x,y]=area.local(center);
+  const a=Math.round((x-data.left)/8),b=Math.round((y-data.top)/8);
+  const width=data.cols*24,grid=data.valley.grid;
+  let sum=0,fields=0,water=0,trees=0,town=0;
+  for(let i=a-15;i<=a+15;i++){
+    if(i<0||i>=width)continue;
+    const dx=(i*8+data.left-x)/116;
+    for(let j=b-15;j<=b+15;j++){
+      const dy=(j*8+data.top-y)/116;
+      const d=1-dx*dx-dy*dy;
+      if(d<=0)continue;
+      const w=d*d*d,code=grid[j*width+i];
+      sum+=w;
+      if(code===2)trees+=w;
+      if(code===5||code===10)water+=w;
+      if(code===4||code===8)town+=w;
+      if(code===3||code===6)fields+=w;
+    }
   }
-  if(stream<42)return {kind:'stream',level:spread*(1-Math.sqrt(stream)*.118)};
-  if(woods>51){
-    for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++)
-      if(habitatAt(data,x+i*53,y+j*53)===2)dense++;
-  }
-  if(woods>92&&dense>=39)return {kind:'wild',level:spread*.88};
-  if(village>32)return {kind:'village',level:spread*Math.min(.94,village/71)};
-  if(fields>42)return {kind:'field',level:spread*Math.min(.88,fields/90)};
-  if(closest<32)return {kind:'birds',level:spread*(1-Math.sqrt(closest)/6)};
-  return {kind:'',level:0};
+  if(!sum)return weights;
+  const focus=smooth((zoom-11.7)/4.9);
+  const lowlands=1-smooth((heightAt(data,x,y)-600)/140);
+  const forest=trees/sum,quiet=1-.91*smooth(town/sum*2.2);
+  const deep=smooth((forest-.58)/.36);
+  weights.grove=focus*(.06+.84*smooth(forest*2.3))*(1-.82*deep)*quiet;
+  weights.woods=focus*deep;
+  weights.brook=focus*smooth(water/sum*5);
+  weights.tractor=focus*smooth((fields/sum-.06)/.77)*quiet;
+  weights.wild=deep*focus;
+  const [u,v]=area.local([46.275,41.825]);
+  weights.rural=lowlands*smooth((Math.hypot(x-u,y-v)-2400)/1100)*focus*smooth(town/sum*1.9);
+  return weights;
 }
 
-// Each site selects one sound habitat. The same mix is used during an orbit.
-export function habitat(places,center,zoom){
-  let kind='',level=0,point;
+export function landscape(area,places,center,zoom){
+  const blend=surroundings(area,center,zoom);
+  blend.cascade=0;blend.shore=0;
   for(const site of places){
-    const d=center.distanceTo(site.point);
-    const lake=site.kind==='lake';
-    const near=Math.max(0,1-d/(lake?780:460));
-    const focus=Math.min(1,Math.max(0,(zoom-(lake?11.8:12.5))/3.4));
-    const value=focus**2*near**1.55;
-    if(value>level){kind=site.kind;level=value;point=site.point}
+    const lake=site.kind==='lake',birds=site.kind==='birds';
+    if(birds&&site.high)continue;
+    const k=lake?'shore':birds?'grove':'cascade';
+    const amount=smooth((zoom-(lake?11.3:12))/4.5)*smooth(1-center.distanceTo(site.point)/(lake?880:birds?315:550));
+    blend[k]+=amount*(1-blend[k]);
   }
-  return {kind,level,point};
+  blend.brook*=(1-.84*blend.cascade)*(1-.96*blend.shore);
+  blend.wild*=1-Math.max(blend.cascade,blend.shore,blend.grove);
+  return blend;
 }
+
 export function soundscape(map,falls,area){
   const button=document.querySelector('#audio');
   const places=[{ll:falls,id:'ninoskhevi'},...area.quests].map(q=>({
-    point:maplibregl.LngLat.convert(q.ll),
+    point:maplibregl.LngLat.convert(q.ll),high:q.elevation>2200,
     kind:q.id==='lake'?'lake':['ninoskhevi','rocho'].includes(q.id)?'falls':'birds'
   }));
   let ctx,player,muted=localStorage.getItem('falls-muted')==='1';
@@ -60,13 +71,7 @@ export function soundscape(map,falls,area){
   }
   function update(){
     if(!ctx)return;
-    let {kind,level,point}=habitat(places,map.getCenter(),map.getZoom());
-    if(level<.095){
-      const local=localMix(area,map.getCenter(),map.getZoom());
-      if(local.level>level){kind=local.kind;level=local.level;point=null}
-    }
-    const x=point&&level?Math.max(-.72,Math.min(.72,(map.project(point).x/map.getContainer().clientWidth-.5)*1.25)):0;
-    player.mix(kind,level,x,muted||document.hidden,!!area.narrating);
+    player.mix(landscape(area,places,map.getCenter(),map.getZoom()),muted||document.hidden,!!area.narrating);
   }
   function unlock(){
     if(muted)return;

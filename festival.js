@@ -57,12 +57,7 @@ function square(scene,uniforms){
   const fir=new Facets();
   const rim=(r,z)=>circle(64,a=>around(a,r,z));
   fir.role=1;
-  fir.band(rim(10,-2.9),rim(10,.05),0x5a738b);
-  fir.band(rim(10,.05),rim(9.82,.23),0x98b4cf);
-  fir.disk([0,0,.23],rim(9.82,.23),0xe6f4ff);
-  fir.band(rim(9.15,.232),rim(9.24,.232),0xb4cfe6);
-  fir.band(rim(5.55,.235),rim(5.73,.235),0xc1d9ef);
-  fir.disk([0,0,.24],rim(4.6,.24),0x90a9c3);
+  fir.disk([0,0,.016],rim(2.65,.014),0xb1cddd);
   fir.role=0;
   fir.taper(0,0,-.63,1.62,2.42,2.2,0x994455,20);
   fir.taper(0,0,.94,.15,2.25,2.25,0xffc36b,20);
@@ -192,7 +187,7 @@ function square(scene,uniforms){
     const size=i%3===1?.63+rand()*.15:.89+rand()*.14;
     model.makeScale(size,size,size);
     model.premultiply(new Matrix4().makeRotationZ(a-Math.PI*.5+(rand()-.5)*.91));
-    model.setPosition(x,y,.24);
+    model.setPosition(x,y,.012);
     crowd.setMatrixAt(i,model);
     paint.setHex(coats[Math.floor(rand()*coats.length)]).convertLinearToSRGB();
     crowd.setColorAt(i,paint);
@@ -252,7 +247,7 @@ export function festival(map,area,motion){
   const meter=ll=>maplibregl.MercatorCoordinate.fromLngLat(ll).meterInMercatorCoordinateUnits();
   const unit=meter(area.coords(0,0)),factor=meter(festivalSite)/unit;
   const east=area.coords(x+8,y),south=area.coords(x,y+8);
-  const edge=circle(16,a=>[10*cos(a),10*sin(a),area.coords(x+10*cos(a),y+10*sin(a))]);
+
   const uniforms={grade:{value:new Vector2()},tick:{value:0},lens:{value:1}};
   let dirty=true,lastZ=0,zoom=-1;
   const invalidate=e=>{if(e.sourceId==='relief')dirty=true};
@@ -268,14 +263,7 @@ export function festival(map,area,motion){
         const dx=((map.queryTerrainElevation(east)||value)*meter(east)/unit-lastZ)/8;
         const dy=((map.queryTerrainElevation(south)||value)*meter(south)/unit-lastZ)/8;
         uniforms.grade.value.set(dx,dy).clampLength(0,.28);
-        // Keep the entire plaza on the uphill side of the DEM triangles.
-        let lift=.13;
-        for(const [u,v,p] of edge){
-          const h=map.queryTerrainElevation(p);
-          if(!h)continue;
-          lift=Math.max(lift,h*meter(p)/unit-lastZ-u*uniforms.grade.value.x-v*uniforms.grade.value.y+.18);
-        }
-        scene.position.set(x,y,lastZ+Math.min(2.4,lift));
+        scene.position.set(x,y,lastZ+.03);
         zoom=Math.floor(z);dirty=false;
       }
       const m=camera.projectionMatrix.elements;

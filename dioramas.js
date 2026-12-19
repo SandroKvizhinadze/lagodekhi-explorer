@@ -65,22 +65,10 @@ function boulder(b,rng,x,y,z,w,h,d,color,cap=null,n=7){
   b.strip(bottom,mid,color,.68);b.strip(mid,top,color);
   b.disk([x+.1*w,y+h,z-.14*d],top,cap||color,1.12);
 }
-function lawn(b,rng,w,d,c,low){
-  const edge=ring(36,t=>{
-    const f=.96+.05*sin(3*t)+.04*cos(7*t)+rng()*.05;
-    return plane(0,-.22-rng()*.21,0,w*f,d*f,t);
-  });
-  const inner=edge.map(([x,,z])=>[x*.68,-.03,z*.68]);
-  b.disk([0,0,0],inner,c);
-  b.strip(inner,edge,c,.93);
-  const lip=edge.map(([x,y,z])=>[x*1.018,y-.27-rng()*.4,z*1.018]);
-  b.strip(edge,lip,low);
-  b.strip(lip,lip.map(([x,y,z])=>[x*.82,y-.4-rng()*1.1,z*.84]),0x37433c);
-}
 function tufts(b,rng,w,d,count){
   for(let i=0;i<count;i++){
     const t=rng()*TAU,rad=.43+rng()*.44,x=cos(t)*w*rad,z=sin(t)*d*rad;
-    const y=rad>.7?-.19:0;
+    const y=-.033;
     for(let j=-1;j<=1;j++){
       b.tri([x-.048,y,z],[x+.055,y,z+.01],[x+j*.16,y+.14+rng()*.28,z+.08],j?0x97b34e:0xc0d85c);
     }
@@ -239,7 +227,7 @@ function waterSurface(group,mat,w,d,z,kind,rings){
 }
 function cottage(b,d,r,x,z,w,h,depth,style,emit){
   const eco=style===2,timber=style===1?0x9a6544:0x9b5932;
-  const roof=style===1?0x54667a:eco?0x276060:0x9b4731;
+  const roof=style===1?0xe0eef6:eco?0x276060:0x9b4731;
   const s=w*.5,f=depth*.5,eaves=h,ridge=h+w*(eco?.26:.42);
   const pt=(u,y,v)=>[x+u,y,z+v];
   const log=(a,q,size,c=timber)=>d.beam(pt(...a),pt(...q),size,c,6);
@@ -267,7 +255,7 @@ function cottage(b,d,r,x,z,w,h,depth,style,emit){
     for(let i=0;i<12;i++){
       const v=back+(front-back)*i/12,q=v+(front-back)/12;
       d.quad(roofPoint(0,v,.035),roofPoint(0,q,.035),roofPoint(1,q,.035),roofPoint(1,v,.035),roof,.81+r()*.5);
-      d.beam(roofPoint(0,v,.07),roofPoint(1,v,.07),.046,0x522f29,5);
+      d.beam(roofPoint(0,v,.07),roofPoint(1,v,.07),.046,style===1?0xc6dcef:0x522f29,5);
     }
     for(const v of [back,front])d.beam(roofPoint(0,v,.07),roofPoint(1,v,.07),.125,0xe3ac65);
     d.beam(roofPoint(1,back),roofPoint(1,front),.11,0x522e20);
@@ -328,9 +316,9 @@ function build(id,mat){
         return [x*k,tall(i),z*k];
       });
     }
-    const ledge=bank(1.055,i=>2+3*r()),wall=bank(1.185,i=>7+r()*9+((i<9||i>21)?19+17*r():0));
-    const outer=bank(1.27,()=>-13-r()*13);
-    b.strip(shore,ledge,0x526372);b.strip(ledge,wall,0x32394f);b.strip(wall,outer,0x262737);
+    const ledge=bank(1.035,i=>.4+1.7*r()),wall=bank(1.12,i=>1+r()*4+((i<9||i>21)?8+11*r():0));
+    const outer=bank(1.24,()=>-4-r()*6);
+    b.strip(shore,ledge,0xb2cdd9);b.strip(ledge,wall,0xe2eff6);b.strip(wall,outer,0xc8dae7);
     b.disk([0,-10,0],shore,0x184067);
     waterSurface(group,mat,0,0,0,0,9);
     for(let i=0;i<shore.length;i++){
@@ -338,21 +326,20 @@ function build(id,mat){
       const count=Math.max(2,Math.ceil(vec(shore[i]).distanceTo(vec(shore[j]))/15));
       for(let k=0;k<count;k++){
         const [x,y,z]=mix(wall[i],wall[j],k/count);
-        const high=y>23&&i!==0&&i!==1;
-        if(high||r()<.43){
-          boulder(b,r,x,y-11,z,11+r()*14,r()*22+9,9+r()*13,0x424758,high&&r()>.33?0xe8f1fe:0x62637a,6);
+        const high=y>10&&i!==0&&i!==1;
+        if((high&&r()<.69)||r()<.17){
+          boulder(b,r,x,y-6,z,6+r()*13,r()*13+5,6+r()*10,0x637285,r()>.15?0xe8f1fe:0x79899a,6);
         }
         if(high&&r()>.25)d.tri(mix(wall[i],wall[j],k/count),mix(wall[i],wall[j],(k+1)/count),
           mix(mix(ledge[i],ledge[j],k/count),[x,y,z],.48*r()+.21),0xd3e7f3);
         for(let v=0;v<4;v++){
           const a=mix(mix(shore[i],shore[j],(k+r())/count),[x,y,z],r()*.25);
-          rock(a[0],a[1]-1,a[2],2+r()*6,1+r()*6,2+r()*4,[0x3d454f,0x606577,0x242e42,0x686d87][v]);
+          rock(a[0],a[1]-1,a[2],2+r()*6,1+r()*6,2+r()*4,[0x536169,0x9fadc1,0xe6f4fe,0x7e889f][v]);
         }
       }
     }
     for(let i=0;i<23;i++)emit((r()-.55)*218,4+r()*6,(r()-.58)*300,1,42+r()*65);
   }else if(id===1){
-    lawn(b,r,9,7,0x42643a,0x284937);
     for(const s of [-1,1]){
       for(let i=0;i<9;i++){
         const z=i*.88-4.6,x=s*(2.5+r()*1.5+Math.max(z,0)*.8);
@@ -372,7 +359,7 @@ function build(id,mat){
     trees(group,mat.solid,[[-5,1,-3,8],[4.9,1,-2,7],[-6.6,.1,.3,6.3],[6.6,.24,.2,5.8],
       [-3.4,4.6,-4,5.8],[2.1,4.4,-4.6,4.7],[.36,4,-5,4.4],[-7.2,0,-2.7,6.1]],0);
   }else if(id===2){
-    lawn(b,r,11.4,9.6,0x73933e,0x5b6636);
+    cottage(b,d,randomStream(84),9,16,6.65,2.88,5.1,0,()=>{});
     cottage(b,d,r,-.9,-1.8,8.6,3.52,6.1,0,emit);
     timberSign(d,-5.82,3.5);tufts(d,r,11,9,170);
     for(let i=0;i<16;i++)rock(3.93+cos(i*TAU/16),0,3.48+sin(i*TAU/16),.28,.26+r()*.17,.3,0x797674);
@@ -385,11 +372,12 @@ function build(id,mat){
     for(let i=0;i<22;i++)rock(8.1+r()*1.6-1,-.1,(r()-.5)*9,.58,.53+r()*.7,.73,0x76765f);
     trees(group,mat.solid,[[-7.34,0,-2.6,4.2],[-6.15,0,-4.6,3.4],[6.1,0,-4.1,3.3]],1);
   }else if(id===3){
-    lawn(b,r,16.4,10.7,0x87805a,0x59594b);
+    cottage(b,d,randomStream(85),12,-16,7.4,2.96,6.9,1,()=>{});
     cottage(b,d,r,-4.7,-1.1,8.6,3.55,6.3,1,emit);
     for(let i=0;i<43;i++){
+      if(i%5===3||i%7===0)continue;
       const t=i*TAU/43;
-      boulder(b,r,14.6*cos(t),-.68,9.4*sin(t),1.5,.98+r()*(sin(t)<0?3.5:1.2),1.39,0x686972,i%6===0?0xb5bfbb:null);
+      boulder(b,r,(10+r()*5)*cos(t),-.3,(7+r()*3)*sin(t),1.5,.98+r()*(sin(t)<0?3.5:1.2),1.39,0x686972,i%4===0?0xb5bfbb:0xe5f2fc);
     }
     // The staggered courses leave a broken doorway and two standing corners.
     for(let side=0;side<3;side++){
@@ -401,16 +389,16 @@ function build(id,mat){
           const u=j*.94+i%2*.35;
           rock(side===1?10.6:2.04+u,.04+i*.53,side===1?-3.82+u:side===0?-3.8:4.66,
             side===1?.56:.76,.78,side===1?.73:.49,[0x79786d,0xa29981,0x5c615a][(i+j)%3],
-            i===levels-1&&r()>.27?0x717f3a:null,5);
+            i===levels-1?0xe4f2fb:null,5);
         }
       }
     }
     for(let i=0;i<12;i++){
       const t=i*Math.PI/11;
-      rock(5.96+1.97*cos(t),2.74+1.85*sin(t),-3.76,.67,.86,.58,i%2?0xbdb093:0x9a927e,i%3===0?0x798950:null,6);
+      rock(5.96+1.97*cos(t),2.74+1.85*sin(t),-3.76,.67,.86,.58,i%2?0xbdb093:0x9a927e,i%3===0?0xeaf4fe:null,6);
     }
     for(let i=0;i<42;i++)rock(2+r()*7,0,-2+r()*7,.45,.26+r()*.46,.55,0x807b67);
-    tufts(d,r,15.5,10,146);
+    // Exposed crest above the tree line.
     d.beam([.75,0,2.4],[.75,6.7,2.4],.076,0x6d4b32);
     const fg=new BufferGeometry(),p=[],uv=[],ix=[];
     for(let j=0;j<=13;j++){
@@ -422,10 +410,8 @@ function build(id,mat){
     const flag=new Mesh(fg,mat.flag);flag.userData.fx=true;group.add(flag);
     for(let i=0;i<13;i++)emit((r()-.5)*27,1.8+r()*5,-5+r()*6,1,11);
   }else{
-    lawn(b,r,19.5,16.7,0x659744,0x415b37);
     cottage(b,d,r,0,-5,14.8,4.94,7.8,2,emit);
-    const path=ring(42,t=>plane(0,.05,4.8,3.4,8.35,t));
-    b.disk([0,.06,5],path,0xb99d72);
+
     for(let j=0;j<24;j++){
       const x=(j%2?1:-1)*2.48,z=1+Math.floor(j/2)*.96;
       rock(x,.02,z,.36,.23,.49,0x929581);

@@ -1,7 +1,7 @@
-const name = 'lagodekhi-shell-v90';
+const name = 'lagodekhi-shell-v91';
 const files = ['./winter.js?v=74','./snowpack.png?v=74','./roads.json?v=78','./rivers.json?v=68','./riverbeds.png?v=73','./bridges.json?v=77','./bridges.js?v=77','./trails3d.js?v=78','./living-valley.js?v=90','./valley-extra.json?v=68','./villages.json?v=90','./clouds.js?v=81','./ground1.png','./ground2.png','./ground3.png','./ground5.png','./ground6.png','./orbit.js?v=43','./song.js?v=41','./flights.js?v=41','./audio-credits.txt','./festival.js?v=52','./sky.js?v=81','./countryside.js?v=90','./wildsounds.js?v=90','./parcels.json?v=73','./valley.png?v=73','./valley.bin','./player.js?v=90','./visibility.js?v=41','./foundations.js?v=76','./surface.js?v=59','./stories.js?v=90','./treks.json?v=55','./dioramas.js?v=74','./landmarks.js?v=74','./quests.js?v=90',
   './lagodekhi.bin','./world-data.js?v=41','./region.js?v=68','./life.js?v=81',
-  './index.html','./style.css?v=90','./app.js?v=90','./region.json?v=74','./manifest.webmanifest',
+  './index.html','./style.css?v=90','./app.js?v=91','./region.json?v=74','./manifest.webmanifest',
   './icon.svg','./icon-192.png','./icon-512.png','./vendor/maplibre-gl.js',
   './vendor/maplibre-gl.css','./vendor/georgian.woff2',
   './sound.js?v=90','./forest.js?v=90','./waterfall.js?v=90','./vendor/three.module.min.js','./vendor/three.core.min.js',

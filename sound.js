@@ -1,5 +1,5 @@
 import {heightAt} from './world-data.js?v=41';
-import {fieldRecordings} from './wildsounds.js?v=52';
+import {fieldRecordings} from './wildsounds.js?v=90';
 // Each land-cover cell contributes to more than one listening area.
 // Compact smooth kernels give adjacent camera positions continuous weights.
 const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};

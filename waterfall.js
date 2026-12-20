@@ -1,14 +1,14 @@
 import {sky} from './sky.js?v=81';
 import {clouds} from './clouds.js?v=81';
 import {festival} from './festival.js?v=52';
-import {countryside} from './countryside.js?v=82';
-import {livingValley} from './living-valley.js?v=82';
+import {countryside} from './countryside.js?v=90';
+import {livingValley} from './living-valley.js?v=90';
 import {bridges} from './bridges.js?v=77';
 import {trails3d} from './trails3d.js?v=78';
 import {visibility} from './visibility.js?v=41';
 import {landmarks} from './landmarks.js?v=74';
 import {activity} from './life.js?v=81';
-import {woodland} from './forest.js?v=81';
+import {woodland} from './forest.js?v=90';
 import {
   AmbientLight, BufferAttribute, BufferGeometry, ConeGeometry, DirectionalLight,
   DoubleSide, Group, HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
@@ -228,7 +228,7 @@ export function mountWaterfall(map,origin,motion,area){
   const density=[.48,.6,.75,.88,1];
   const baseDpr=Math.min(1.5,devicePixelRatio||1);
   const dprSteps=baseDpr>1.25?[1,1.25,baseDpr]:baseDpr>1?[1,baseDpr]:[baseDpr];
-  let dprIdx=dprSteps.length-1,lowStreak=0,highStreak=0;
+  let dprIdx=dprSteps.length-1,lowStreak=0,dprLocked=false;
   let tier=3,matrix=new Float64Array(16),hasMatrix=false,viewId=0,width=0,height=0,frames=0,started=0,fast=0;
   const counter=document.querySelector('#fps');
   let show=localStorage.getItem('fps')==='1';
@@ -248,15 +248,11 @@ export function mountWaterfall(map,origin,motion,area){
       fast=rate>54?fast+1:0;
       if(rate<43&&rate>2&&tier>0){tier--}
       else if(fast>=6&&tier<4){fast=0;tier++}
-      // Dynamic Adaptive Resolution Scaling (DRS): maintain locked 60 FPS on mobile/integrated GPUs
-      if(dprSteps.length>1){
-        if(rate<48&&rate>4){
-          highStreak=0;
-          if(++lowStreak>=2&&dprIdx>0){lowStreak=0;map.setPixelRatio(dprSteps[--dprIdx])}
-        }else if(rate>=57){
-          lowStreak=0;
-          if(++highStreak>=5&&dprIdx<dprSteps.length-1){highStreak=0;map.setPixelRatio(dprSteps[++dprIdx])}
-        }else{lowStreak=0;highStreak=0}
+      // One-way DRS step-down only after sustained low FPS (prevents Chrome canvas resize thrashing!)
+      if(dprSteps.length>1&&!dprLocked){
+        if(rate<36&&rate>4){
+          if(++lowStreak>=4&&dprIdx>0){lowStreak=0;dprIdx=0;dprLocked=true;map.setPixelRatio(dprSteps[0])}
+        }else{lowStreak=0}
       }
     }
     frames++;
@@ -298,8 +294,8 @@ export function mountWaterfall(map,origin,motion,area){
       renderer.setViewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
       occlusion.begin(moved,true);
       forest.render(renderer,matrix,viewId);
-      valley.render(renderer,localCamera,seconds);
-      living.render(renderer,localCamera,seconds);
+      valley.render(renderer,localCamera,seconds,moved);
+      living.render(renderer,localCamera,seconds,moved);
       crossings.render(renderer,localCamera);
       paths3d.render(renderer,localCamera);
       holiday.render(renderer,localCamera,seconds);

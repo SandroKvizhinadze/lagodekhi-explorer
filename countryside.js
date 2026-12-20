@@ -1,6 +1,6 @@
 import {Scene,Mesh,Float32BufferAttribute,InstancedBufferGeometry,
   InstancedBufferAttribute,ShaderMaterial,DoubleSide,Color,BoxGeometry,CylinderGeometry,
-  InstancedMesh,MeshBasicMaterial,Object3D,DynamicDrawUsage} from './vendor/three.module.min.js';
+  InstancedMesh,MeshBasicMaterial,Object3D,DynamicDrawUsage,Box3,Frustum,Vector3} from './vendor/three.module.min.js';
 import {heightAt,habitatAt} from './world-data.js?v=41';
 import {surfaceShader} from './surface.js?v=59';
 
@@ -220,7 +220,7 @@ function instanced(scene,base,vertex,fragment,uniforms,capacity,transparent=fals
   geometry.setAttribute('a',a);geometry.setAttribute('b',b);
   const mesh=new Mesh(geometry,new ShaderMaterial({uniforms,transparent,depthWrite:!transparent,side:DoubleSide,forceSinglePass:true,
     vertexShader:surfaceShader+'\nattribute vec4 a,b;uniform float clock;\n'+vertex,fragmentShader:fragment}));
-  mesh.frustumCulled=false;scene.add(mesh);
+  geometry.instanceCount=0;mesh.visible=false;mesh.frustumCulled=false;scene.add(mesh);
   let n=0;
   return {
     mesh,
@@ -386,7 +386,8 @@ export function countryside(map,area,surface){
       vec3 col=mix(vec3(.087,.477,.48)+eddy*.048,vec3(.7,.96,.92),foam);
       gl_FragColor=vec4(col,smoothstep(.5,.99,wet)*(.24+.64*foam));
     }`,u,6500,true);
-  let last=null,near=[],buckets;
+  let last=null,near=[],buckets,homeCells=null,lastHomeKey=null,homeMat=new Float64Array(16),hasHomeMat=false;
+  const homeFrustum=new Frustum(),liveCull=typeof map.getBounds==='function';
   const CELL=640,key=(x,y)=>Math.floor(x/CELL)+Math.floor(y/CELL)*256;
   function index(data){
     buckets=new Map();
@@ -501,11 +502,27 @@ export function countryside(map,area,surface){
     la=a;lb=b;lr=radius;lm=mask;lpx=px;lpy=py;
     near=[];water.reset();flow.reset();vinesNear.reset();
     for(const cb of cropBatches)cb.reset();
-    // Static homes are retained in one batch while moving at every zoom.
+    // Static homes are retained in one batch in tests, or frustum-culled by 640m cells in live Chrome.
     if(!built){
-      for(const [x,y,w,h,r] of data.valley.houses)
-        homes.add(x,y,w,h,Math.cos(r),Math.sin(r),fallback(x,y),.83+Math.abs((x+y)%23)*.012);
-      homes.flush();built=true;
+      if(liveCull){
+        homeCells=new Map();
+        for(const row of data.valley.houses){
+          const [x,y]=row;
+          const k=key(x,y);
+          let c=homeCells.get(k);
+          if(!c){c={items:[],box:new Box3(new Vector3(Infinity,Infinity,Infinity),new Vector3(-Infinity,-Infinity,-Infinity))};homeCells.set(k,c)}
+          c.items.push(row);
+          const gz=fallback(x,y);
+          if(x-20<c.box.min.x)c.box.min.x=x-20;if(y-20<c.box.min.y)c.box.min.y=y-20;if(gz-8<c.box.min.z)c.box.min.z=gz-8;
+          if(x+20>c.box.max.x)c.box.max.x=x+20;if(y+20>c.box.max.y)c.box.max.y=y+20;if(gz+12>c.box.max.z)c.box.max.z=gz+12;
+        }
+        homeCells=[...homeCells.values()];
+      }else{
+        for(const [x,y,w,h,r] of data.valley.houses)
+          homes.add(x,y,w,h,Math.cos(r),Math.sin(r),fallback(x,y),.83+Math.abs((x+y)%23)*.012);
+        homes.flush();
+      }
+      built=true;
     }
     if(z>=12)for(let r=0;r<=radius;r++)for(const [i,j] of ringOffsets[r]){
       const patch=buckets.get((b+j)*256+a+i);
@@ -547,16 +564,41 @@ export function countryside(map,area,surface){
     vinesNear.flush();flow.flush();water.flush();
   }
   return {
-    render(renderer,camera,t){
+    render(renderer,camera,t,camMoved=true){
       if(!area.world?.valley)return;
       const data=area.world,z=map.getZoom();
       if(!buckets)index(data);
-      const [x,y]=area.local(map.getCenter());
-      focus(data,x,y,z);
+      if(camMoved||!built){
+        const [x,y]=area.local(map.getCenter());
+        focus(data,x,y,z);
+      }
       zoom.value=z;
       const pe=camera.projectionMatrix.elements;
-      lens.value=(renderer.domElement?.clientWidth||1024)*.5*Math.hypot(pe[0],pe[4],pe[8]);
-      homes.mesh.visible=built&&z>=10.8;
+      if(camMoved||!hasHomeMat)lens.value=(renderer.domElement?.clientWidth||1024)*.5*Math.hypot(pe[0],pe[4],pe[8]);
+      if(liveCull&&homeCells&&z>=11.15){
+        if(camMoved||!hasHomeMat){
+          for(let i=0;i<16;i++)homeMat[i]=pe[i];
+          hasHomeMat=true;
+          homeFrustum.setFromProjectionMatrix(camera.projectionMatrix);
+          let hKey='';const vis=[];
+          const fb=(x,y)=>heightAt(data,x,y)*area.exaggeration;
+          for(let i=0;i<homeCells.length;i++)if(homeFrustum.intersectsBox(homeCells[i].box)){vis.push(homeCells[i]);hKey+=i+','}
+          if(hKey!==lastHomeKey){
+            lastHomeKey=hKey;homes.reset();
+            for(let c=0;c<vis.length;c++){
+              const list=vis[c].items;
+              for(let j=0;j<list.length;j++){
+                const [x,y,w,h,r]=list[j];
+                homes.add(x,y,w,h,Math.cos(r),Math.sin(r),fb(x,y),.83+Math.abs((x+y)%23)*.012);
+              }
+            }
+            homes.flush();
+          }
+        }
+        homes.mesh.visible=homes.mesh.geometry.instanceCount>0;
+      }else{
+        homes.mesh.visible=built&&z>=11.15&&!liveCull;
+      }
       clock.value=t;
       fleet(near,t,area);
       const kids=scene.children;

@@ -19,7 +19,7 @@ export function player(row,audio,map,area,onClose){
       </div>
       <div class="timings"><time>0:00</time><time>0:00</time></div>
     </div>
-    <button type="button" class="turn" aria-label="კამერის ბრუნვა" title="კამერის ბრუნვა">
+    <button type="button" class="turn" hidden aria-label="კამერის ბრუნვა" title="კამერის ბრუნვა">
       ${svg('M18 7c-1.7-1-3.8-1.5-6-1.5C6.4 5.5 2 8.3 2 12s4.4 6.5 10 6.5S22 15.7 22 12M18 3v4h-4')}360°
     </button>
     <button type="button" class="voice-close" title="მოსმენის დასრულება" aria-label="მოსმენის დასრულება">${svg('M6 6l12 12M6 18 18 6')}</button>`;
@@ -90,8 +90,8 @@ export function player(row,audio,map,area,onClose){
   function open(target){
     place=target;
     row.parentElement.classList.add('listening');
-    box.hidden=false;centered=false;start=map.getBearing();clock=0;
-    rotation(!reduced.matches);progress();
+    box.hidden=false;centered=false;start=0;clock=0;
+    rotation(false);progress();
   }
   function interrupt(){if(!box.hidden&&enabled)rotation(false)}
   const stage=map.getCanvas();

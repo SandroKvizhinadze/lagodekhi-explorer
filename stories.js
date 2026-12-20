@@ -1,4 +1,4 @@
-import {player} from './player.js?v=55';
+import {player} from './player.js?v=90';
 const root='/api/stories',headers={'X-Story':'1'};
 const builtin={
   demidov:'./stories/demidov.mp3?v=53',

@@ -1,8 +1,8 @@
 import {surfaces} from './winter.js?v=74';
 import {festivalSite} from './festival.js?v=52';
 import {prepareFoundations} from './foundations.js?v=76';
-import {story} from './stories.js?v=55';
-import {createQuests} from './quests.js?v=78';
+import {story} from './stories.js?v=90';
+import {createQuests} from './quests.js?v=90';
 import {heightAt} from './world-data.js?v=41';
 const terrainExaggeration=1.9;
 const controls = {
@@ -23,7 +23,14 @@ function line(id, source, paint) {
 function mapStyle(region) {
   return {
     version: 8,
-    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    sky: {
+      'sky-color': '#1c2527',
+      'horizon-color': '#273234',
+      'fog-color': '#232c2e',
+      'fog-ground-blend': 0.65,
+      'horizon-fog-blend': 0.65,
+      'sky-horizon-blend': 0.5,
+    },
     sources: {
       parcels:{type:'geojson',data:url('parcels.json?v=73').href,maxzoom:14,tolerance:.42},
       roads:{type:'geojson',data:url('roads.json?v=78').href,maxzoom:14,tolerance:.18},
@@ -34,12 +41,7 @@ function mapStyle(region) {
         type: 'vector', url: 'https://tiles.openfreemap.org/planet',
         attribution: '<a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>',
       },
-      relief: { type:'raster-dem',encoding:'terrarium',tileSize:256,maxzoom:14,tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'] },
-      elevation: {
-        type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 14,
-        tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
-        attribution: '© Mapzen',
-      },
+      relief: { type:'raster-dem',encoding:'terrarium',tileSize:256,maxzoom:14,tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],attribution:'© Mapzen' },
       municipality: { type: 'geojson', data: region.boundary, tolerance: 0 },
       outside: { type: 'geojson', data: region.mask, tolerance: 0 },
       blackRockLake: { type: 'geojson', tolerance: 0, data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[46.36605,41.93126],[46.36615,41.93103],[46.36653,41.93083],[46.36694,41.93072],[46.36735,41.93079],[46.36761,41.93097],[46.36785,41.93122],[46.36803,41.9315],[46.36827,41.9316],[46.36838,41.93171],[46.36862,41.93186],[46.36868,41.93205],[46.36898,41.93229],[46.36915,41.93254],[46.36932,41.93286],[46.36967,41.93303],[46.36987,41.93317],[46.36992,41.9334],[46.36981,41.93366],[46.36986,41.93376],[46.37003,41.93424],[46.37028,41.93472],[46.37038,41.93516],[46.37035,41.93538],[46.37059,41.9355],[46.37085,41.93578],[46.37102,41.93591],[46.37106,41.93603],[46.37112,41.93624],[46.37112,41.93658],[46.37102,41.9367],[46.37084,41.93686],[46.37052,41.93705],[46.37027,41.9373],[46.37011,41.93743],[46.36994,41.93744],[46.36977,41.93736],[46.3696,41.93716],[46.36924,41.9369],[46.36886,41.9367],[46.36867,41.93664],[46.36853,41.93672],[46.36837,41.9367],[46.36835,41.93658],[46.36821,41.93648],[46.36802,41.93666],[46.36777,41.93678],[46.36758,41.93685],[46.3674,41.93675],[46.36728,41.93672],[46.36717,41.93664],[46.36734,41.93646],[46.36739,41.93634],[46.36716,41.93631],[46.36713,41.93631],[46.3669,41.93631],[46.3667,41.93624],[46.36664,41.93615],[46.36656,41.93599],[46.36624,41.9354],[46.36624,41.93525],[46.3663,41.9351],[46.36635,41.93481],[46.36651,41.93466],[46.3667,41.93414],[46.36684,41.93373],[46.36679,41.93345],[46.36674,41.9332],[46.36659,41.93293],[46.36644,41.93244],[46.36624,41.93183],[46.36605,41.93126]]] } } },
@@ -48,11 +50,11 @@ function mapStyle(region) {
       start: { type: 'geojson', data: point(region.trail.geometry.coordinates[0]) },
     },
     layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': '#344b3a' } },
+      { id: 'background', type: 'background', paint: { 'background-color': '#2e3c34' } },
       { id: 'municipality-base', type: 'fill', source: 'municipality', paint: { 'fill-color': '#495d3e' } },
       {id:'valley',type:'raster',source:'valley',paint:{'raster-opacity':['interpolate',['linear'],['zoom'],9,.59,13,1],'raster-fade-duration':0}},
-      { id: 'landcover', type: 'fill', source: 'basemap', 'source-layer': 'landcover', filter: ['any', ['!=', ['get', 'class'], 'farmland'], ['within', region.boundary]], paint: { 'fill-color':['interpolate',['linear'],['zoom'],11,['match',['get','class'],['wood','forest'],'#18513f','farmland','#566b35','grass','#597741','#283a2b'],16,['match',['get','class'],'wood','#39654a','grass','#769950','farmland','#859751','rock','#686553','#496949']], 'fill-opacity': .82 } },
-      { id: 'landuse', type: 'fill', source: 'basemap', 'source-layer': 'landuse', filter: ['within', region.boundary], paint: { 'fill-color':['match',['get','class'],'residential','#557442','#30342d'], 'fill-opacity': .36 } },
+      { id: 'landcover', type: 'fill', source: 'basemap', 'source-layer': 'landcover', paint: { 'fill-color':['interpolate',['linear'],['zoom'],11,['match',['get','class'],['wood','forest'],'#18513f','farmland','#566b35','grass','#597741','#283a2b'],16,['match',['get','class'],'wood','#39654a','grass','#769950','farmland','#859751','rock','#686553','#496949']], 'fill-opacity': .82 } },
+      { id: 'landuse', type: 'fill', source: 'basemap', 'source-layer': 'landuse', paint: { 'fill-color':['match',['get','class'],'residential','#557442','#30342d'], 'fill-opacity': .36 } },
       {id:'plots',type:'fill',source:'parcels',minzoom:8,paint:{
         'fill-color':['match',['get','shade'],
           0,'#3b5c2b',
@@ -66,12 +68,18 @@ function mapStyle(region) {
         'fill-opacity':['interpolate',['linear'],['zoom'],8,.52,12,.68,15,.78]}},
       { id: 'riverbeds', type: 'raster', source: 'riverbeds', paint: { 'raster-fade-duration': 0, 'raster-opacity': .96 } },
       { id: 'water', type: 'fill', source: 'basemap', 'source-layer': 'water', paint: { 'fill-color': '#197979' } },
-      { id: 'hillshade', type: 'hillshade', source: 'elevation', paint: {
+      { id: 'surround-waterway', type: 'line', source: 'basemap', 'source-layer': 'waterway', paint: { 'line-color': '#1f6f71', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, .7, 13, 1.5] } },
+      { id: 'hillshade', type: 'hillshade', source: 'relief', paint: {
         'hillshade-illumination-direction': 300, 'hillshade-exaggeration': .46,
         'hillshade-shadow-color': '#080d0e', 'hillshade-highlight-color': '#778370',
         'hillshade-accent-color': '#1c251d',
       } },
-      { id: 'streams', type: 'line', source: 'rivers',
+      { id: 'surround-roads', type: 'line', source: 'basemap', 'source-layer': 'transportation',
+        filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']]],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#566056', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, .65, 12, 1.2, 15, 2.2] },
+      },
+      { id: 'streams', type: 'line', source: 'rivers', maxzoom: 14.7,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': ['case', ['==', ['get', 'big'], 1], '#2ec6c6', '#24a5aa'],
@@ -103,18 +111,8 @@ function mapStyle(region) {
           'line-width': ['interpolate', ['exponential',1.8], ['zoom'], 8,.85,11,1.3,13,2.0,15,3.0,16,['match',['get','class'],['path','track','pedestrian','footway'],2.8,6.8],19,['match',['get','class'],['path','track','pedestrian','steps','footway'],7.5,['primary','secondary','trunk'],78,51]],
         },
       },
-      { id: 'villages', type: 'symbol', source: 'basemap', 'source-layer': 'place',
-        filter: ['all', ['in', ['get', 'class'], ['literal', ['village', 'hamlet']]], ['within', region.boundary]],
-        minzoom: 11.5,
-        layout: {
-          'text-field': ['coalesce', ['get','name:ka'], ['get','name']],
-          'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 10, 10, 14, 13],
-          'text-padding': 6,
-        },
-        paint: { 'text-color': '#a8b1a5', 'text-halo-color': '#151b17', 'text-halo-width': 1.2 },
-      },
       { id: 'black-rock-lake', type: 'fill', source: 'blackRockLake', paint: { 'fill-color': '#186fae', 'fill-outline-color': '#627c92', 'fill-opacity': .96 } },
-      { id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-color': '#091015', 'fill-opacity': 1 } },
+      { id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-color': '#222a2c', 'fill-opacity': .56 } },
       line('municipality-glow', 'municipality', { 'line-color': '#a8e04d', 'line-width': 9, 'line-blur': 5, 'line-opacity': .4 }),
       line('municipality-outline', 'municipality', { 'line-color': '#a8d650', 'line-width': 1.8 }),
       line('trail-halo', 'trail', { 'line-color': '#141d13', 'line-width': 8 }),
@@ -123,6 +121,69 @@ function mapStyle(region) {
       { id: 'trailhead', type: 'circle', source: 'start', paint: { 'circle-radius': 5, 'circle-color': '#1c2615', 'circle-stroke-width': 2, 'circle-stroke-color': '#e1ffa8' } },
     ],
   };
+}
+
+function mountVillages(map, townCoord) {
+  const layer = document.createElement('div');
+  layer.className = 'village-layer';
+  layer.setAttribute('aria-hidden', 'true');
+  layer.hidden = true;
+  const MAX_POOL = 22;
+  const pool = Array.from({ length: MAX_POOL }, () => {
+    const el = document.createElement('span');
+    el.className = 'village-tag';
+    el.hidden = true;
+    layer.append(el);
+    return el;
+  });
+  const stage = map.getContainer();
+  stage.append(layer);
+  let items = null;
+  const boxes = [];
+  const update = () => {
+    if (!items) return;
+    const z = map.getZoom();
+    if (z < 11.5 || z > 16.3) {
+      if (!layer.hidden) layer.hidden = true;
+      return;
+    }
+    if (layer.hidden) layer.hidden = false;
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    boxes.length = 0;
+    const tp = map.project(townCoord);
+    boxes.push([tp.x - 52, tp.y - 34, tp.x + 52, tp.y + 42]);
+    let used = 0;
+    const fontSize = (10.5 + Math.min(2.5, Math.max(0, (z - 11.5) * 0.85))).toFixed(1) + 'px';
+    for (let i = 0; i < items.length && used < MAX_POOL; i++) {
+      const [lng, lat, name, major] = items[i];
+      if (!major && z < 13.1) continue;
+      const p = map.project([lng, lat]);
+      if (p.x < 36 || p.x > w - 36 || p.y < 24 || p.y > h - 24) continue;
+      const hw = name.length * 3.8 + 10, hh = 12;
+      const x0 = p.x - hw, y0 = p.y - hh, x1 = p.x + hw, y1 = p.y + hh;
+      let hit = false;
+      for (let j = 0; j < boxes.length; j++) {
+        const b = boxes[j];
+        if (x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]) { hit = true; break; }
+      }
+      if (hit) continue;
+      boxes.push([x0, y0, x1, y1]);
+      const el = pool[used++];
+      if (el.textContent !== name) el.textContent = name;
+      el.style.fontSize = fontSize;
+      el.style.transform = 'translate3d(' + Math.round(p.x - hw + 10) + 'px,' + Math.round(p.y - 8) + 'px,0)';
+      el.hidden = false;
+    }
+    for (let i = used; i < MAX_POOL; i++) if (!pool[i].hidden) pool[i].hidden = true;
+  };
+  fetch(url('villages.json?v=90')).then(r => r.ok ? r.json() : null).then(data => {
+    if (!Array.isArray(data)) return;
+    items = data;
+    update();
+  }).catch(() => {});
+  map.on('move', update);
+  map.on('resize', update);
 }
 
 function addLabel(map, title, coordinates, area) {
@@ -218,7 +279,7 @@ function placeWaterfall(map, coordinates, choose,area) {
     if(x>=Math.min(hit.left,hit.x-18)&&x<=Math.max(hit.right,hit.x+18)&&
        y>=Math.min(hit.top,hit.y-18)&&y<=Math.max(hit.bottom,hit.y+18))selectFalls();
   });
-  import('./waterfall.js?v=82').then(({ mountWaterfall }) => {
+  import('./waterfall.js?v=90').then(({ mountWaterfall }) => {
     mountWaterfall(map,origin,motion,area);
   }).catch((error) => console.warn('3D waterfall unavailable', error));
   return label;
@@ -247,8 +308,10 @@ async function start() {
   const renderBounds=new maplibregl.LngLatBounds(...region.bounds);
   for(const c of region.mask.geometry.coordinates[1])renderBounds.extend(c);
   const sw=renderBounds.getSouthWest(),ne=renderBounds.getNorthEast();
-  const tileBounds=[sw.lng-.002,sw.lat-.002,ne.lng+.002,ne.lat+.002];
-  for(const id of ['basemap','elevation','relief'])style.sources[id].bounds=tileBounds;
+  // Asymmetric fixed-North (bearing = 0) tile bounds: renders continuous muted surrounding
+  // Kakheti valley & Caucasus backdrop while skipping 100% of unreachable back/360° tiles!
+  const tileBounds=[sw.lng-.55,sw.lat-.14,ne.lng+.55,ne.lat+.36];
+  for(const id of ['basemap','relief'])style.sources[id].bounds=tileBounds;
 
   for(const layer of style.layers)if(['trail-line','trail-halo','trailhead'].includes(layer.id))layer.layout={...layer.layout,visibility:'none'};
   const foundations=prepareFoundations([...tiers,{ll:region.falls,elevation:946.145},{ll:festivalSite,elevation:463.7}]);
@@ -438,22 +501,25 @@ async function start() {
     transformRequest:foundations,
     transformCameraUpdate:tr=>{
       const next={};
+      if(tr.bearing)next.bearing=0;
       const center=area.constrain(tr.center);
       if(center!==tr.center)next.center=maplibregl.LngLat.convert(center);
       if(!area.flight&&map?.isEasing?.()&&area.local){
         const curElev=next.elevation??tr.elevation??0;
-        const safe=clearMountains(next.center??tr.center,curElev,next.zoom??tr.zoom,next.pitch??tr.pitch,next.bearing??tr.bearing,85);
+        const safe=clearMountains(next.center??tr.center,curElev,next.zoom??tr.zoom,next.pitch??tr.pitch,0,85);
         if(safe>curElev+1)next.elevation=safe;
       }
       return next;
     },
-    container: 'map', style, center: bounds.getCenter(), zoom: 10,
+    container: 'map', style, center: bounds.getCenter(), zoom: 10, bearing: 0,
     pixelRatio:Math.min(1.5,devicePixelRatio),maxTileCacheSize:320,fadeDuration:0,
 
     dragPan:{maxSpeed:0},bearingSnap:0,
-    maxZoom: 19, pitch:57, maxPitch:80, dragRotate:true, touchPitch:true, renderWorldCopies: false,
+    maxZoom: 19, pitch:57, maxPitch:80, dragRotate:false, pitchWithRotate:false, touchPitch:false, renderWorldCopies: false,
     attributionControl: false,
   });
+  map.touchZoomRotate?.disableRotation?.();
+  map.keyboard?.disableRotation?.();
   // Drop only the gesture velocity buffer. Leave intentional camera flights
   // and audio-driven orbits alone. No secondary rotation after pointer-up.
   const brake=e=>{if(e.originalEvent)map.handlers?._inertia?.clear?.()};
@@ -494,7 +560,6 @@ async function start() {
     finally{correcting=false}
   });
   terrainCache(map,maplibregl.MercatorCoordinate.fromLngLat(region.falls),area);
-  map.addControl(new maplibregl.NavigationControl({showZoom:false,visualizePitch:true}),'bottom-right');
   map.addControl(new maplibregl.AttributionControl({ compact:true, customAttribution:'<a href="./audio-credits.txt" target="_blank" rel="noopener">აუდიო</a>' }), 'bottom-right');
   map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: 'metric' }), 'bottom-left');
 
@@ -580,11 +645,12 @@ async function start() {
     cancel.onclick=dismiss;
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!card.hidden)dismiss()});
     const marker=placeWaterfall(map, region.falls, ()=>{quests.hide(true);baseAudio.show("ninoskhevi",{id:'ninoskhevi',ll:region.falls,span:150,elevation:946.145},()=>route(false));card.hidden=false},area);
-    import('./sound.js?v=56').then(m=>m.soundscape(map,region.falls,area));
+    import('./sound.js?v=90').then(m=>m.soundscape(map,region.falls,area));
     addLabel(map, 'ლაგოდეხი', region.town, area);
+    mountVillages(map, region.town);
     for(const [id,center,zoom,pitch,bearing] of [
-      ['festival',festivalSite,19,52,-12],
-      ['vineyard',area.coords(1320,8792),18.05,55,23]
+      ['festival',festivalSite,19,52,0],
+      ['vineyard',area.coords(1320,8792),18.05,55,0]
     ]){
       const button=document.getElementById(id);
       if(!button)continue;

@@ -1,5 +1,5 @@
 import {Points,BufferGeometry,BufferAttribute,DynamicDrawUsage,ShaderMaterial,AdditiveBlending,Camera,Scene,Raycaster,Matrix4,Vector3} from './vendor/three.module.min.js';
-import {artMaterials,build} from './dioramas.js?v=41';
+import {artMaterials,build} from './dioramas.js?v=74';
 
 export function transform(origin){
   const unit=origin.meterInMercatorCoordinateUnits();
@@ -93,7 +93,7 @@ export function landmarks(map,area,canvas){
       const span=q.span*focal*unit/Math.max(.000001,depth);
       pt.set(0,0,0).applyMatrix4(proj);
       const x=w*(1+pt.x),y=h*(1-pt.y),pad=span*.9+50;
-      q.visible=depth>0&&pt.z<=1&&x>-pad&&x<w*2+pad&&y>-pad&&y<h*2+pad;
+      q.visible=depth>0&&pt.z>=-1&&x>-pad&&x<w*2+pad&&y>-pad&&y<h*2+pad;
       if(!q.visible)continue;
       pt.set(0,q.top,0).applyMatrix4(proj);
       q.sx=x;q.sy=y;q.spanPx=span;

@@ -1,5 +1,5 @@
-import {terrainSurface,surfaceShader} from './surface.js?v=41';
-import {Box3,BoxGeometry,BufferAttribute,BufferGeometry,Camera,Color,DoubleSide,
+import {terrainSurface,surfaceShader} from './surface.js?v=59';
+import {BackSide,Box3,BoxGeometry,BufferAttribute,BufferGeometry,Camera,Color,DoubleSide,
   Float32BufferAttribute,Frustum,InstancedMesh,InstancedBufferAttribute,InstancedBufferGeometry,
   Matrix4,Mesh,MeshBasicMaterial,Object3D,Points,Scene,ShaderMaterial,Sphere,Vector3} from './vendor/three.module.min.js';
 import {BLOCK,loadWorld,heightAt,seed,groundSamples,inPlot} from './world-data.js?v=41';
@@ -87,16 +87,18 @@ function makeMesh(base,records,material){
   return mesh;
 }
 
-function addBuildings(data,scale,scene,surface){
+function addBuildings(data,scale,scene,surface,uniforms){
   const a=data.buildings;
-  const geo=new BoxGeometry(),material=new MeshBasicMaterial({side:DoubleSide});
+  // MapLibre's Y-flipped Mercator projection reverses winding on closed boxes:
+  // BackSide renders all 4 outer walls + roof with hardware backface culling ON (50% less fillrate).
+  const geo=new BoxGeometry(),material=new MeshBasicMaterial({side:BackSide});
   const ground=new InstancedBufferAttribute(new Float32Array(a.length/5*9),3);
   geo.setAttribute('originalBase',ground);
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,surface.uniforms);
-    shader.vertexShader=surfaceShader+'\nattribute vec3 originalBase;\n'+shader.vertexShader.replace(
+    Object.assign(shader.uniforms,surface.uniforms,{lens:uniforms.lens});
+    shader.vertexShader=surfaceShader+'\nattribute vec3 originalBase;\nuniform float lens;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\ntransformed.z+=(floorAt(originalBase.xy,originalBase.z)-originalBase.z)/instanceMatrix[2].z;');
+      '#include <begin_vertex>\nvec4 bBase=projectionMatrix*modelViewMatrix*vec4(originalBase,1.);\nif(bBase.w>0.&&lens/bBase.w>=.32&&abs(bBase.x)<=bBase.w*1.35&&abs(bBase.y)<=bBase.w*1.35)transformed.z+=(floorAt(originalBase.xy,originalBase.z)-originalBase.z)/instanceMatrix[2].z;');
   };
   const homes=new InstancedMesh(geo,material,a.length/5*3);
   const obj=new Object3D(),color=new Color(),roofs=[0xb06145,0x964e3b,0x537678,0xd58b59,0x758f87];
@@ -105,6 +107,7 @@ function addBuildings(data,scale,scene,surface){
     obj.position.set(x,y,z);obj.scale.set(w,d,h);obj.rotation.z=rotation;obj.updateMatrix();
     homes.setMatrixAt(n,obj.matrix);homes.setColorAt(n++,color.set(tint));
   }
+  const min=new Vector3(Infinity,Infinity,Infinity),max=new Vector3(-Infinity,-Infinity,-Infinity);
   for(let i=0;i<a.length;i+=5){
     const x=a[i],y=a[i+1],w=a[i+2],d=a[i+3],angle=a[i+4];
     if(data.valley&&Math.hypot(x-411.057,y-7972.012)<10)continue;
@@ -112,13 +115,17 @@ function addBuildings(data,scale,scene,surface){
     if(data.plots?.some(p=>p.id==='meteo'&&Math.hypot(x-p.x,y-p.y)<23||
       p.id==='demidov'&&Math.hypot(x-p.x,y-p.y)<25))continue;
     const z=heightAt(data,x,y)*scale,h=Math.min(16,4.5+Math.sqrt(w*d)*.15);
+    if(x-w<min.x)min.x=x-w;if(y-d<min.y)min.y=y-d;if(z-4<min.z)min.z=z-4;
+    if(x+w>max.x)max.x=x+w;if(y+d>max.y)max.y=y+d;if(z+h+4>max.z)max.z=z+h+4;
     for(let j=n;j<n+3;j++)ground.setXYZ(j,x,y,z);
     const roof=roofs[Math.abs(Math.round(x+y))%5];
     put(x,y,z+h*.42,w,d,h*1.16,angle,0xb7af92);
     put(x,y,z+h,w*1.06,d*1.05,h*.22,angle,roof);
     put(x-Math.sin(angle)*d*.21,y+Math.cos(angle)*d*.21,z+h*1.08,w*1.04,d*.55,h*.14,angle,color.set(roof).multiplyScalar(.65).getHex());
   }
-  homes.count=n;homes.computeBoundingSphere();scene.add(homes);
+  homes.count=n;homes.computeBoundingSphere();
+  homes.userData.box=n?new Box3(min,max):null;
+  scene.add(homes);
   return homes;
 }
 
@@ -131,10 +138,13 @@ function detailMaterial(uniforms,ground,wind=true){
       uniform float clock, lens;
       varying vec4 shade;
       void main(){
+        vec4 approx=projectionMatrix*vec4(anchor.xyz,1.);
+        float ppm=lens/max(approx.w,.00001);
+        float opacity=${ground?'smoothstep(.38,.78,ppm)':'smoothstep(.42,.56,ppm)'};
+        if(approx.w<=0.||opacity<.003||abs(approx.x)>approx.w*1.18||abs(approx.y)>approx.w*1.18){
+          gl_Position=vec4(2.,2.,2.,1.);shade=vec4(0.);return;
+        }
         vec3 root=vec3(anchor.xy,floorAt(anchor.xy,anchor.z));
-        vec4 base=projectionMatrix*vec4(root,1.);
-        float ppm=lens/max(base.w,.00001);
-        float opacity=${ground?'smoothstep(.31,.86,ppm)':'smoothstep(.29,.54,ppm)'};
         float m=fract(anchor.x*.17371+anchor.y*.1371);
         float angle=m*6.283;
         float s=sin(angle),c=cos(angle);
@@ -158,16 +168,20 @@ function canopyMaterial(uniforms){
       varying vec3 tone;
       varying float alpha;
       void main(){
-        vec3 root=vec3(position.xy,floorAt(position.xy,position.z*.25));
-        vec4 base=projectionMatrix*vec4(root,1.);
-        float ppm=lens/max(base.w,.00001);
-        if(ppm>=.54||base.w<=0.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;alpha=0.;return;}
-        float q=fract(root.x*.17371+root.y*.1371);
+        vec3 raw=vec3(position.xy,position.z*.25);
+        vec4 base=projectionMatrix*vec4(raw,1.);
+        if(base.w<=0.||abs(base.x)>base.w*1.08||abs(base.y)>base.w*1.12){
+          gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;alpha=0.;return;
+        }
+        float ppm=lens/base.w;
+        if(ppm>=.56){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;alpha=0.;return;}
+        vec3 root=ppm>=.38?vec3(raw.xy,floorAt(raw.xy,raw.z)):raw;
+        float q=fract(raw.x*.17371+raw.y*.1371);
         float height=10.+14.*crown;
         gl_Position=projectionMatrix*vec4(root+vec3(0.,0.,height*.51),1.);
         float size=ppm*ratio*height*.58;
         gl_PointSize=max(1.,size);
-        alpha=min(1.,size*size)*(1.-smoothstep(.29,.54,ppm));
+        alpha=min(1.,size*size)*(1.-smoothstep(.42,.56,ppm));
         tone=mix(vec3(.08,.31,.23),vec3(.37,.57,.22),q*q);
       }`,
     fragmentShader:`
@@ -196,7 +210,7 @@ export function woodland(map,origin,motion,area,preparedWorld){
   const scene=new Scene(),camera=new Camera(),unit=origin.meterInMercatorCoordinateUnits();
   const world=new Matrix4().makeTranslation(origin.x,origin.y,0).scale({x:unit,y:unit,z:unit});
   const scale=area.exaggeration,frustum=new Frustum();
-  const sizes={rocho:[8,7],reserve:[19,16],meteo:[10,9],demidov:[15,10]};
+  const sizes={rocho:[8,7],meteo:[10,9],demidov:[15,10]};
   const plots=(area.quests||[]).filter(q=>sizes[q.id]).map(q=>{
     const [x,y]=area.local(q.ll),[w,d]=sizes[q.id];
     return {id:q.id,x,y,w,d};
@@ -207,7 +221,7 @@ export function woodland(map,origin,motion,area,preparedWorld){
   const shapes=createShapes(),leaf=detailMaterial(uniforms,false),soil=detailMaterial(uniforms,true),
     rock=detailMaterial(uniforms,true,false),far=canopyMaterial(uniforms);
   const batches=[],resident=new Set();
-  let worker,data,positions,crowns,buildings,disposed=false,frame=0,lastView;
+  let worker,data,positions,crowns,buildings,disposed=false,frame=0,lastView,pendingMeshes=false,warmQueue=[];
   let lastWidth=0;
   const materialize=(entry,components,mat)=>{
     entry.meshes=[];
@@ -218,10 +232,18 @@ export function woodland(map,origin,motion,area,preparedWorld){
     }
     resident.add(entry);
   };
+  const inBorder=(x,y)=>{if(!area.inside||!area.coords)return true;const p=area.coords(x,y);return area.inside(p.lng,p.lat)};
+  const standAllInside=box=>{
+    if(!box||!area.inside||!area.coords)return true;
+    const {min,max}=box;
+    return inBorder(min.x,min.y)&&inBorder(max.x,min.y)&&inBorder(min.x,max.y)&&inBorder(max.x,max.y);
+  };
   function detailedTrees(stand){
     const pine=[],oak=[],grove=[],p=data.points;
+    const check=!standAllInside(stand.box);
     for(let i=stand.start;i<stand.end;i+=3){
       const x=p[i],y=p[i+1],z=p[i+2]/4;
+      if(check&&!inBorder(x,y))continue;
       const h=10+14*data.heights8[i/3]/255;
       if(i>=stand.orchard||z<740*scale){
         grove.push(x,y,z,i>=stand.orchard?h*.62:h);continue;
@@ -232,8 +254,9 @@ export function woodland(map,origin,motion,area,preparedWorld){
   }
   function ground(cell){
     const stone=[],grass=[],flower=[],tuft=[];
+    const check=!standAllInside(cell.box);
     groundSamples(data,cell,(x,y,r,meadow)=>{
-      if(inPlot(plots,x,y))return;
+      if(inPlot(plots,x,y)||(check&&!inBorder(x,y)))return;
       const z=heightAt(data,x,y)*scale;
       const size=.44+.95*((r&255)/255);
       if(z>2250*scale){if((r&31)<3)stone.push(x,y,z,size);return}
@@ -259,13 +282,19 @@ export function woodland(map,origin,motion,area,preparedWorld){
         stand.box.union(cell.box);
       }
     }
-    buildings=addBuildings(data,scale,scene,surface);
+    buildings=addBuildings(data,scale,scene,surface,uniforms);
     map.fire?.("groundready");
     map.triggerRepaint();
   }
+  let retries=0;
   function fallback(){
     worker?.terminate();worker=null;
-    loadWorld(scale,plots).then(init).catch(e=>console.error('Landscape data unavailable',e));
+    if(disposed)return;
+    loadWorld(scale,plots).then(init).catch(e=>{
+      if(disposed)return;
+      if(retries++<3){setTimeout(fallback,400*retries);return}
+      console.error('Landscape data unavailable',e);
+    });
   }
   if(preparedWorld)init(preparedWorld);
   else try{
@@ -300,6 +329,11 @@ export function woodland(map,origin,motion,area,preparedWorld){
   }
   function updateView(){
     frame++;
+    pendingMeshes=false;
+    const easing=!!map.isEasing?.();
+    const live=typeof map.getZoom==='function';
+    const deadline=live?performance.now()+(easing?1.6:map.isMoving?.()?2.4:3.6):Infinity;
+    let builtTrees=0,builtGround=0;
     const matrix=camera.projectionMatrix,e=matrix.elements;
     frustum.setFromProjectionMatrix(matrix);
     const lens=uniforms.lens.value=lastWidth*.5*Math.hypot(e[0],e[4],e[8]);
@@ -307,24 +341,36 @@ export function woodland(map,origin,motion,area,preparedWorld){
       const {min:a,max:b}=box;
       return e[15]+e[3]*(e[3]>0?a.x:b.x)+e[7]*(e[7]>0?a.y:b.y)+e[11]*(e[11]>0?a.z:b.z);
     }
+    function farthest(box){
+      const {min:a,max:b}=box;
+      return e[15]+e[3]*(e[3]>0?b.x:a.x)+e[7]*(e[7]>0?b.y:a.y)+e[11]*(e[11]>0?b.z:a.z);
+    }
+    if(live&&buildings?.userData.box)buildings.visible=frustum.intersectsBox(buildings.userData.box);
     let first=-1,last=0,slot=0;
     for(const s of data.stands){
       if(!frustum.intersectsBox(s.box))continue;
-      if(s.end>s.start){
+      const nearReady=!!s.meshes&&farthest(s.box)<lens/.58;
+      if(s.end>s.start&&(!live||!nearReady)){
         if(first<0)first=s.start;
-        if(s.start>last+12288&&last>first){range(slot++,first,last);first=s.start}
+        if(s.start>last+2048&&last>first){range(slot++,first,last);first=s.start}
         last=s.end;
       }
       // Prepare the near representation outside its fade band. The far pass
       // references every same root until the detailed mesh is fully opaque.
-      if(closest(s.box)>lens/.28)continue;
+      if(closest(s.box)>lens/.41)continue;
       if(s.end>s.start){
-        if(!s.meshes)detailedTrees(s);
+        if(!s.meshes){
+          if(builtTrees>0&&performance.now()>deadline){pendingMeshes=true;continue}
+          detailedTrees(s);builtTrees++;
+        }
         s.used=frame;
       }
       for(const cell of s.cells){
-        if(closest(cell.box)>lens/.30||!frustum.intersectsBox(cell.box))continue;
-        if(!cell.meshes)ground(cell);
+        if(closest(cell.box)>lens/.37||!frustum.intersectsBox(cell.box))continue;
+        if(!cell.meshes){
+          if(easing||(builtGround>0&&performance.now()>deadline)){pendingMeshes=true;continue}
+          ground(cell);builtGround++;
+        }
         cell.used=frame;
       }
     }
@@ -338,16 +384,49 @@ export function woodland(map,origin,motion,area,preparedWorld){
     }
   }
 
+  function warmAt(ll){
+    if(!data||!area.local)return;
+    const [tx,ty]=area.local(ll);
+    warmQueue=[];
+    for(const s of data.stands){
+      const b=s.box;
+      if(!b||tx<b.min.x-320||tx>b.max.x+320||ty<b.min.y-320||ty>b.max.y+320)continue;
+      if(s.end>s.start&&!s.meshes)warmQueue.push({kind:'tree',entry:s});
+      for(const c of s.cells){
+        if(!c.meshes&&tx>=c.box.min.x-190&&tx<=c.box.max.x+190&&ty>=c.box.min.y-190&&ty<=c.box.max.y+190){
+          warmQueue.push({kind:'ground',entry:c});
+        }
+      }
+    }
+    if(warmQueue.length)map.triggerRepaint?.();
+  }
+  function stepWarm(){
+    if(!warmQueue.length)return;
+    const deadline=performance.now()+2.6;
+    let built=0;
+    while(warmQueue.length&&(built===0||performance.now()<deadline)){
+      const item=warmQueue.shift();
+      if(item.entry.meshes)continue;
+      if(item.kind==='tree')detailedTrees(item.entry);
+      else ground(item.entry);
+      item.entry.used=frame+2;
+      built++;
+    }
+  }
   return {
     surface,
-    render(renderer,matrix){
+    warmAt,
+    pending(){return !data||pendingMeshes||warmQueue.length>0},
+    render(renderer,matrix,version){
       if(!data)return;
-      surface.update(matrix);
+      const key=version!==undefined?version:matrix;
+      if(!map.getZoom||map.getZoom()>=12.2)surface.update(key);
+      stepWarm();
       const canvas=renderer.domElement;
-      uniforms.clock.value=motion.matches?0:performance.now()*.0016;
+      if(resident.size)uniforms.clock.value=motion.matches?0:performance.now()*.0016;
       uniforms.ratio.value=canvas.width/Math.max(1,canvas.clientWidth);
-      if(lastView!==matrix||lastWidth!==canvas.clientWidth){
-        lastView=matrix;lastWidth=canvas.clientWidth;
+      if(lastView!==key||lastWidth!==canvas.clientWidth||pendingMeshes){
+        lastView=key;lastWidth=canvas.clientWidth;
         camera.projectionMatrix.fromArray(matrix).multiply(world);
         updateView();
       }

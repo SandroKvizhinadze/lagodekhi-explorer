@@ -54,7 +54,7 @@ export function player(row,audio,map,area,onClose){
     const zoom=Math.min(19,Math.log2(space/(512*place.span*units)));
     return {center:place.ll,zoom,pitch:place.id==='lake'?39:45,
       padding:{left,right:0,top:0,bottom:Math.round(bottom*(place.id==='ninoskhevi'?.53:1))},
-      elevation:place.elevation*area.exaggeration+({ninoskhevi:26,rocho:2.9,lake:3,meteo:2.4,demidov:2.4,reserve:3.6}[place.id]||0)};
+      elevation:place.elevation*area.exaggeration+({ninoskhevi:26,rocho:2.9,lake:3,meteo:2.4,demidov:2.4}[place.id]||0)};
   }
   function tick(now){
     frame=0;

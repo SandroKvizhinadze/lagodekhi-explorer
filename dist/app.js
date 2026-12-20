@@ -1,8 +1,9 @@
-import {surfaces} from './winter.js?v=41';
-import {festivalSite} from './festival.js?v=41';
-import {prepareFoundations} from './foundations.js?v=41';
-import {story} from './stories.js?v=43';
-import {createQuests} from './quests.js?v=43';
+import {surfaces} from './winter.js?v=74';
+import {festivalSite} from './festival.js?v=52';
+import {prepareFoundations} from './foundations.js?v=76';
+import {story} from './stories.js?v=55';
+import {createQuests} from './quests.js?v=78';
+import {heightAt} from './world-data.js?v=41';
 const terrainExaggeration=1.9;
 const controls = {
   increase: document.querySelector('#zoom-in'),
@@ -24,8 +25,11 @@ function mapStyle(region) {
     version: 8,
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
-      parcels:{type:'geojson',data:url('parcels.json').href,maxzoom:14,tolerance:.42},
-      valley:{type:'image',url:url('valley.png').href,coordinates:[[45.89667283941043,42.02184561843651],[46.45341758029479,42.02184561843651],[46.45341758029479,41.62077601865096],[45.89667283941043,41.62077601865096]]},
+      parcels:{type:'geojson',data:url('parcels.json?v=73').href,maxzoom:14,tolerance:.42},
+      roads:{type:'geojson',data:url('roads.json?v=78').href,maxzoom:14,tolerance:.18},
+      rivers:{type:'geojson',data:url('rivers.json?v=68').href,maxzoom:14,tolerance:.35},
+      riverbeds:{type:'image',url:url('riverbeds.png?v=73').href,coordinates:[[45.9067735,42.0148442],[46.4216657,42.0148442],[46.4216657,41.6264479],[45.9067735,41.6264479]]},
+      valley:{type:'image',url:url('valley.png?v=73').href,coordinates:[[45.89667283941043,42.02184561843651],[46.45341758029479,42.02184561843651],[46.45341758029479,41.62077601865096],[45.89667283941043,41.62077601865096]]},
       basemap: {
         type: 'vector', url: 'https://tiles.openfreemap.org/planet',
         attribution: '<a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>',
@@ -36,36 +40,71 @@ function mapStyle(region) {
         tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
         attribution: '© Mapzen',
       },
-      municipality: { type: 'geojson', data: region.boundary },
-      outside: { type: 'geojson', data: region.mask },
+      municipality: { type: 'geojson', data: region.boundary, tolerance: 0 },
+      outside: { type: 'geojson', data: region.mask, tolerance: 0 },
+      blackRockLake: { type: 'geojson', tolerance: 0, data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[46.36605,41.93126],[46.36615,41.93103],[46.36653,41.93083],[46.36694,41.93072],[46.36735,41.93079],[46.36761,41.93097],[46.36785,41.93122],[46.36803,41.9315],[46.36827,41.9316],[46.36838,41.93171],[46.36862,41.93186],[46.36868,41.93205],[46.36898,41.93229],[46.36915,41.93254],[46.36932,41.93286],[46.36967,41.93303],[46.36987,41.93317],[46.36992,41.9334],[46.36981,41.93366],[46.36986,41.93376],[46.37003,41.93424],[46.37028,41.93472],[46.37038,41.93516],[46.37035,41.93538],[46.37059,41.9355],[46.37085,41.93578],[46.37102,41.93591],[46.37106,41.93603],[46.37112,41.93624],[46.37112,41.93658],[46.37102,41.9367],[46.37084,41.93686],[46.37052,41.93705],[46.37027,41.9373],[46.37011,41.93743],[46.36994,41.93744],[46.36977,41.93736],[46.3696,41.93716],[46.36924,41.9369],[46.36886,41.9367],[46.36867,41.93664],[46.36853,41.93672],[46.36837,41.9367],[46.36835,41.93658],[46.36821,41.93648],[46.36802,41.93666],[46.36777,41.93678],[46.36758,41.93685],[46.3674,41.93675],[46.36728,41.93672],[46.36717,41.93664],[46.36734,41.93646],[46.36739,41.93634],[46.36716,41.93631],[46.36713,41.93631],[46.3669,41.93631],[46.3667,41.93624],[46.36664,41.93615],[46.36656,41.93599],[46.36624,41.9354],[46.36624,41.93525],[46.3663,41.9351],[46.36635,41.93481],[46.36651,41.93466],[46.3667,41.93414],[46.36684,41.93373],[46.36679,41.93345],[46.36674,41.9332],[46.36659,41.93293],[46.36644,41.93244],[46.36624,41.93183],[46.36605,41.93126]]] } } },
       trail: { type: 'geojson', data: region.trail },
       town: { type: 'geojson', data: point(region.town) },
       start: { type: 'geojson', data: point(region.trail.geometry.coordinates[0]) },
     },
     layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': '#495d3e' } },
+      { id: 'background', type: 'background', paint: { 'background-color': '#344b3a' } },
+      { id: 'municipality-base', type: 'fill', source: 'municipality', paint: { 'fill-color': '#495d3e' } },
       {id:'valley',type:'raster',source:'valley',paint:{'raster-opacity':['interpolate',['linear'],['zoom'],9,.59,13,1],'raster-fade-duration':0}},
-      { id: 'landcover', type: 'fill', source: 'basemap', 'source-layer': 'landcover', paint: { 'fill-color':['interpolate',['linear'],['zoom'],11,['match',['get','class'],['wood','forest'],'#18513f','farmland','#566b35','grass','#597741','#283a2b'],16,['match',['get','class'],'wood','#39654a','grass','#769950','farmland','#859751','rock','#686553','#496949']], 'fill-opacity': .82 } },
-      { id: 'landuse', type: 'fill', source: 'basemap', 'source-layer': 'landuse', paint: { 'fill-color':['match',['get','class'],'residential','#557442','#30342d'], 'fill-opacity': .36 } },
-      {id:'plots',type:'fill',source:'parcels',minzoom:11,paint:{
-        'fill-color':['match',['get','shade'],0,'#836537',1,'#725534',2,'#927846',3,'#937239','#978359'],
-        'fill-opacity':['interpolate',['linear'],['zoom'],11,0,14,.55,17,.89]}},
+      { id: 'landcover', type: 'fill', source: 'basemap', 'source-layer': 'landcover', filter: ['any', ['!=', ['get', 'class'], 'farmland'], ['within', region.boundary]], paint: { 'fill-color':['interpolate',['linear'],['zoom'],11,['match',['get','class'],['wood','forest'],'#18513f','farmland','#566b35','grass','#597741','#283a2b'],16,['match',['get','class'],'wood','#39654a','grass','#769950','farmland','#859751','rock','#686553','#496949']], 'fill-opacity': .82 } },
+      { id: 'landuse', type: 'fill', source: 'basemap', 'source-layer': 'landuse', filter: ['within', region.boundary], paint: { 'fill-color':['match',['get','class'],'residential','#557442','#30342d'], 'fill-opacity': .36 } },
+      {id:'plots',type:'fill',source:'parcels',minzoom:8,paint:{
+        'fill-color':['match',['get','shade'],
+          0,'#3b5c2b',
+          1,'#ae9654',
+          2,'#4d6c2f',
+          3,'#4a6b54',
+          4,'#878738',
+          5,'#35542f',
+          '#6e593e'],
+        'fill-outline-color':'rgba(28,38,24,0.18)',
+        'fill-opacity':['interpolate',['linear'],['zoom'],8,.52,12,.68,15,.78]}},
+      { id: 'riverbeds', type: 'raster', source: 'riverbeds', paint: { 'raster-fade-duration': 0, 'raster-opacity': .96 } },
       { id: 'water', type: 'fill', source: 'basemap', 'source-layer': 'water', paint: { 'fill-color': '#197979' } },
       { id: 'hillshade', type: 'hillshade', source: 'elevation', paint: {
         'hillshade-illumination-direction': 300, 'hillshade-exaggeration': .46,
         'hillshade-shadow-color': '#080d0e', 'hillshade-highlight-color': '#778370',
         'hillshade-accent-color': '#1c251d',
       } },
-      { id: 'streams', type: 'line', source: 'basemap', 'source-layer': 'waterway', paint: { 'line-color':['interpolate',['linear'],['zoom'],11,'#32bdbd',16,'#21bab8'], 'line-width': ['interpolate',['exponential',1.6],['zoom'],8,1.4,14,2.8,18,19,20,60], 'line-opacity':['match',['get','class'],'river',.24,.78] } },
-      { id: 'roads', type: 'line', source: 'basemap', 'source-layer': 'transportation',
+      { id: 'streams', type: 'line', source: 'rivers',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': ['match', ['get','class'], ['path','track','pedestrian','steps','footway'],'#927c59', ['motorway','trunk','primary'], '#6a715e', ['secondary','tertiary'], '#50584d', '#363f39'],
-          'line-width': ['interpolate', ['exponential',1.8], ['zoom'], 8,.65,12,1.25,14,2.4,16,['match',['get','class'],['path','track','pedestrian'],2.2,6.8],19,['match',['get','class'],['path','track','pedestrian','steps','footway'],7,['primary','secondary','trunk'],78,51]],
+          'line-color': ['case', ['==', ['get', 'big'], 1], '#2ec6c6', '#24a5aa'],
+          'line-width': ['interpolate', ['exponential', 1.6], ['zoom'],
+            8, ['case', ['==', ['get', 'big'], 1], 1.5, .85],
+            11, ['case', ['==', ['get', 'big'], 1], 2.2, 1.2],
+            13.5, ['case', ['==', ['get', 'big'], 1], 3.4, 2.0],
+            15, ['case', ['==', ['get', 'big'], 1], 4.6, 2.6]
+          ],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'],
+            8, ['case', ['==', ['get', 'big'], 1], .88, .68],
+            13.5, ['case', ['==', ['get', 'big'], 1], .88, .74],
+            14.6, 0
+          ],
+        },
+      },
+      { id: 'roads-trail-casing', type: 'line', source: 'roads',
+        filter: ['in', ['get', 'class'], ['literal', ['path', 'track', 'pedestrian', 'steps', 'footway']]],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': 'rgba(18, 24, 20, 0.72)',
+          'line-width': ['interpolate', ['exponential', 1.8], ['zoom'], 8, 1.5, 11, 2.3, 13, 3.6, 15, 5.2, 16, 4.8, 19, 11],
+        },
+      },
+      { id: 'roads', type: 'line', source: 'roads',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['match', ['get','class'], ['path','track','pedestrian','steps','footway'],'#d4b375', ['motorway','trunk','primary'], '#7a836e', ['secondary','tertiary'], '#5d6659', '#434d46'],
+          'line-width': ['interpolate', ['exponential',1.8], ['zoom'], 8,.85,11,1.3,13,2.0,15,3.0,16,['match',['get','class'],['path','track','pedestrian','footway'],2.8,6.8],19,['match',['get','class'],['path','track','pedestrian','steps','footway'],7.5,['primary','secondary','trunk'],78,51]],
         },
       },
       { id: 'villages', type: 'symbol', source: 'basemap', 'source-layer': 'place',
-        filter: ['in', ['get', 'class'], ['literal', ['village', 'hamlet']]],
+        filter: ['all', ['in', ['get', 'class'], ['literal', ['village', 'hamlet']]], ['within', region.boundary]],
         minzoom: 11.5,
         layout: {
           'text-field': ['coalesce', ['get','name:ka'], ['get','name']],
@@ -74,6 +113,7 @@ function mapStyle(region) {
         },
         paint: { 'text-color': '#a8b1a5', 'text-halo-color': '#151b17', 'text-halo-width': 1.2 },
       },
+      { id: 'black-rock-lake', type: 'fill', source: 'blackRockLake', paint: { 'fill-color': '#186fae', 'fill-outline-color': '#627c92', 'fill-opacity': .96 } },
       { id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-color': '#091015', 'fill-opacity': 1 } },
       line('municipality-glow', 'municipality', { 'line-color': '#a8e04d', 'line-width': 9, 'line-blur': 5, 'line-opacity': .4 }),
       line('municipality-outline', 'municipality', { 'line-color': '#a8d650', 'line-width': 1.8 }),
@@ -85,35 +125,50 @@ function mapStyle(region) {
   };
 }
 
-function addLabel(map, title, coordinates) {
-  const element = document.createElement('span');
+function addLabel(map, title, coordinates, area) {
+  const element = document.createElement('button');
+  element.type = 'button';
   element.className = 'place-tag';
-  element.textContent = title;
-  const label = new maplibregl.Marker({ element, anchor: 'top', offset: [0, 12] })
+  element.setAttribute('aria-label', title + ' — ქალაქის ნახვა');
+  element.setAttribute('aria-expanded', 'false');
+  element.title = title;
+  element.innerHTML =
+    '<span class="place-logo" aria-hidden="true">' +
+      '<svg viewBox="0 0 24 24">' +
+        '<path d="M3 20h18M5 20v-7l4-3v10M9 20V7l3-2.5L15 7v13M15 20v-9l4 2v7"/>' +
+        '<path d="M11 10h2M11 14h2M7 15h0M17 15h0"/>' +
+      '</svg>' +
+    '</span>' +
+    '<span class="place-name"></span>';
+  element.querySelector('.place-name').textContent = title;
+  const label = new maplibregl.Marker({ element, anchor: 'top', offset: [0, 8] })
     .setLngLat(coordinates).addTo(map);
-  label.getElement().setAttribute('role','button');
-  element.tabIndex=0; element.title='ლაგოდეხის გადიდება';
-  const townZoom=()=>{
-    map.stop();
-    const target={center:coordinates,zoom:16.8,pitch:40,bearing:0};
-    let active=true;
-    const cancel=()=>{active=false;map.off('movestart',cancel);map.off('idle',align)};
-    function align(){
-      if(!active||map.isMoving())return;
-      cancel();
-      const elevation=map.queryTerrainElevation(coordinates);
-      if(elevation)map.jumpTo({...target,elevation});
-    }
-    map.once('moveend',()=>{
-      map.once('movestart',cancel);
-      map.once('idle',align);
-    });
-    map.easeTo({...target,duration:motion.matches?0:850});
+  let expanded = false;
+  const syncLabel = () => {
+    const z = map.getZoom();
+    const open = expanded || z >= 14;
+    element.classList.toggle('is-open', open);
+    element.setAttribute('aria-expanded', String(open));
+    element.hidden = z > 17.5;
   };
-  const hideLabel=()=>{element.hidden=map.getZoom()>16.9};
-  map.on('zoom',hideLabel);
-  element.onclick=townZoom;
-  element.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')townZoom()};
+  const townZoom = () => {
+    expanded = true;
+    syncLabel();
+    const target = { center: coordinates, zoom: 16.8, pitch: 40, bearing: 0 };
+    const elev = map.queryTerrainElevation(coordinates) ?? (area.world ? heightAt(area.world, ...area.local(coordinates)) * area.exaggeration : 435 * area.exaggeration);
+    area.flyTo(target, elev, motion.matches ? 0 : 850, syncLabel);
+  };
+  map.on('zoom', () => {
+    if (!area.flight && map.getZoom() < 13.8) expanded = false;
+    syncLabel();
+  });
+  map.on('moveend', () => {
+    if (!area.flight && map.getZoom() < 13.8) expanded = false;
+    syncLabel();
+  });
+  syncLabel();
+  element.onclick = townZoom;
+  element.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); townZoom(); } };
   label.getElement().removeAttribute('aria-label');
 }
 
@@ -146,21 +201,16 @@ function placeWaterfall(map, coordinates, choose,area) {
   const p=map.project(coordinates);
   area.projectFalls(p.x,p.y,p.y,p.y,p.x,p.x,{x:p.x,y:p.y,opacity:1});
   function selectFalls(){
+    area.warmLandmark?.(coordinates);
     label.setAttribute('aria-expanded','true');
     choose();
     const zoom=Math.min(15.95,Math.log2(Math.min(stage.clientHeight*.34,stage.clientWidth*.64)/(512*unit*110)));
     // Use a shallower approach inside the canyon to clear the foreground ridge.
     const target={center:coordinates,zoom,pitch:33,bearing:0};
-    map.stop();
-    function align(){
-      const elevation=map.queryTerrainElevation(coordinates);
-      if(area.orbiting||!elevation||map.isMoving()||document.querySelector('.trail-card').hidden||map.getZoom()<14||map.getCenter().distanceTo(maplibregl.LngLat.convert(coordinates))>300)return;
-      if(Math.abs(map.getCameraTargetElevation()-elevation)>1||Math.abs(map.getPitch()-33)>1||Math.abs(map.getZoom()-zoom)>.1||map.getCenter().distanceTo(maplibregl.LngLat.convert(coordinates))>2)
-        map.jumpTo({...target,elevation});
-    }
-    map.once('moveend',()=>requestAnimationFrame(align));
-    map.easeTo({...target,duration:motion.matches?0:950});
+    const targetElev=946.145*area.exaggeration;
+    area.flyTo(target,targetElev,motion.matches?0:1050);
   }
+  label.addEventListener('pointerenter',()=>area.warmLandmark?.(coordinates),{passive:true});
   label.addEventListener('click',selectFalls);
   map.on('click',event=>{
     if(area.occluded)return;
@@ -168,14 +218,14 @@ function placeWaterfall(map, coordinates, choose,area) {
     if(x>=Math.min(hit.left,hit.x-18)&&x<=Math.max(hit.right,hit.x+18)&&
        y>=Math.min(hit.top,hit.y-18)&&y<=Math.max(hit.bottom,hit.y+18))selectFalls();
   });
-  import('./waterfall.js?v=41').then(({ mountWaterfall }) => {
+  import('./waterfall.js?v=82').then(({ mountWaterfall }) => {
     mountWaterfall(map,origin,motion,area);
   }).catch((error) => console.warn('3D waterfall unavailable', error));
   return label;
 }
 
 async function start() {
-  const [response,tiers]=await Promise.all([fetch(url('region.json')),fetch(url('treks.json')).then(r=>r.json())]);
+  const [response,tiers]=await Promise.all([fetch(url('region.json?v=74')),fetch(url('treks.json?v=55')).then(r=>r.json())]);
   if (!response.ok) throw new Error('Map geometry unavailable');
   const region = await response.json();
   region.mask.geometry.coordinates[0]=[[-120,-60],[160,-60],[160,80],[-120,80],[-120,-60]];
@@ -183,30 +233,222 @@ async function start() {
   const trailBounds = new maplibregl.LngLatBounds(region.falls, region.falls);
   for (const coordinate of region.trail.geometry.coordinates) trailBounds.extend(coordinate);
 
-  const {municipality,terrainCache}=await import('./region.js?v=27');
+  const {municipality,terrainCache}=await import('./region.js?v=68');
   const area=municipality(region);
   area.exaggeration=terrainExaggeration;
   const style=mapStyle(region);
   for(const [id,corners] of Object.entries(surfaces)){
-    style.sources[id]={type:'image',url:url(id+'.png').href,coordinates:corners};
-    style.layers.splice(style.layers.findIndex(l=>l.id==='water'),0,{
+    style.sources[id]={type:'image',url:url(id==='snowpack'?'snowpack.png?v=74':id+'.png').href,coordinates:corners};
+    const at=id==='snowpack'?style.layers.findIndex(l=>l.id==='hillshade')+1:style.layers.findIndex(l=>l.id==='water');
+    style.layers.splice(at,0,{
       id,type:'raster',source:id,paint:{'raster-fade-duration':0,'raster-opacity':id==='snowpack'?
         .98:['interpolate',['linear'],['zoom'],11,0,14,1]}});
   }
-  for(const id of ['basemap','elevation','relief'])style.sources[id].bounds=region.bounds.flat();
+  const renderBounds=new maplibregl.LngLatBounds(...region.bounds);
+  for(const c of region.mask.geometry.coordinates[1])renderBounds.extend(c);
+  const sw=renderBounds.getSouthWest(),ne=renderBounds.getNorthEast();
+  const tileBounds=[sw.lng-.002,sw.lat-.002,ne.lng+.002,ne.lat+.002];
+  for(const id of ['basemap','elevation','relief'])style.sources[id].bounds=tileBounds;
 
   for(const layer of style.layers)if(['trail-line','trail-halo','trailhead'].includes(layer.id))layer.layout={...layer.layout,visibility:'none'};
-  const map = new maplibregl.Map({
+  const foundations=prepareFoundations([...tiers,{ll:region.falls,elevation:946.145},{ll:festivalSite,elevation:463.7}]);
+  // Sample conservative terrain height (max of DEM query & cached world height)
+  // so camera flights arc cleanly over ridges and never clip into mountains.
+  function worldHeightAt(x,y){
+    if(area.world){
+      const {left,top,cols,rows}=area.world;
+      if(x>=left&&y>=top&&x<left+cols*192-24&&y<top+rows*192-24){
+        const w=heightAt(area.world,x,y)*area.exaggeration;
+        if(Number.isFinite(w)&&w>0)return w;
+      }
+    }
+    return 0;
+  }
+  function groundHeightAt(x,y){
+    let h=worldHeightAt(x,y);
+    if(area.coords&&map){
+      const q=map.queryTerrainElevation(area.coords(x,y));
+      if(Number.isFinite(q)&&q>h)h=q;
+    }
+    return h;
+  }
+  function clearMountains(center,elevation,zoom,pitch,bearing,clearance){
+    if(!area.local||!map?.transform)return elevation;
+    const ll=maplibregl.LngLat.convert(center);
+    const [cx,cy]=area.local(ll);
+    const u=maplibregl.MercatorCoordinate.fromLngLat(ll).meterInMercatorCoordinateUnits();
+    const lens=map.transform.cameraToCenterDistance||700;
+    const dist=lens/(512*u*2**zoom);
+    const pr=pitch*Math.PI/180,br=bearing*Math.PI/180;
+    const horiz=dist*Math.sin(pr),vert=dist*Math.cos(pr);
+    const rx=-horiz*Math.sin(br),ry=horiz*Math.cos(br);
+    const sx=Math.cos(br)*65,sy=Math.sin(br)*65;
+    let lift=0;
+    for(const f of [0,.2,.4,.6,.8,1,1.15]){
+      const px=cx+rx*f,py=cy+ry*f;
+      let g=groundHeightAt(px,py);
+      if(f>=.7){
+        g=Math.max(g,groundHeightAt(px+sx,py+sy),groundHeightAt(px-sx,py-sy));
+      }
+      const need=f<.01?0:clearance*Math.min(1,f/.42);
+      const rayZ=elevation+vert*f;
+      if(g+need>rayZ)lift=Math.max(lift,g+need-rayZ);
+    }
+    return elevation+lift;
+  }
+  let flightRaf=0,flightAbort=null,origElevate=null;
+  const restoreElevate=()=>{
+    if(origElevate&&map){map._elevateCameraIfInsideTerrain=origElevate;origElevate=null}
+  };
+  area.cancelFlight=()=>{
+    if(flightRaf){cancelAnimationFrame(flightRaf);flightRaf=0}
+    if(flightAbort){flightAbort();flightAbort=null}
+    restoreElevate();
+    area.flight=null;
+    if(map)map.setCenterClampedToGround(true);
+  };
+  // Exact single-timeline front-locked 3D camera flight:
+  // Aims straight onto the landmark from the start so the final approach is a pure
+  // forward glide with zero late centering, zero coarse-DEM bounce, and zero end correction.
+  area.flyTo=(target,targetElev,durationMs,onDone)=>{
+    area.cancelFlight();
+    map.stop();
+    const endCenter=maplibregl.LngLat.convert(target.center);
+    const endPad={top:0,bottom:0,left:0,right:0,...(target.padding||{})};
+    const endZoom=target.zoom??map.getZoom();
+    const endPitch=target.pitch??map.getPitch();
+    const endBearing=target.bearing??map.getBearing();
+    if(!durationMs||durationMs<=0||!area.local){
+      map.setCenterClampedToGround(false);
+      map.jumpTo({center:endCenter,elevation:targetElev,zoom:endZoom,pitch:endPitch,bearing:endBearing,padding:endPad});
+      map.setCenterClampedToGround(true);
+      onDone?.();
+      return;
+    }
+    const startCenter=map.getCenter();
+    const [sx,sy]=area.local(startCenter),[ex,ey]=area.local(endCenter);
+    const startZoom=map.getZoom(),startPitch=map.getPitch(),startBearing=map.getBearing();
+    const startElev=map.getCameraTargetElevation();
+    const sp=map.getPadding();
+    const startPad={top:sp.top||0,bottom:sp.bottom||0,left:sp.left||0,right:sp.right||0};
+    const dBearing=((endBearing-startBearing+540)%360)-180;
+    const lens=map.transform.cameraToCenterDistance||700;
+    const u0=maplibregl.MercatorCoordinate.fromLngLat(startCenter).meterInMercatorCoordinateUnits();
+    const u1=maplibregl.MercatorCoordinate.fromLngLat(endCenter).meterInMercatorCoordinateUnits();
+    const d0=lens/(512*u0*2**startZoom),d1=lens/(512*u1*2**endZoom),r=d1/d0;
+    // Strong front-locked screen trajectory: aligns center, bearing, pitch, and padding
+    // smoothly in the first half so the entire second half glides straight down the line of sight.
+    const rIn=Math.min(1,r);
+    const weight=s=>1-((1-s)**3.2)*(rIn**s);
+    const front=s=>1-((1-s)**2.6);
+
+    // Precompute smooth ridge-clearance lift strictly from accurate 24m lagodekhi.bin DEM
+    // (never coarse z10 tiles!) along the camera eye ray only (f>=0.55).
+    const N=32,need=new Float32Array(N+1);
+    let maxNeed=0;
+    for(let i=1;i<N;i++){
+      const s=i/N,sf=front(s),w=weight(s);
+      const cx=sx+(ex-sx)*w,cy=sy+(ey-sy)*w,cz=startElev+(targetElev-startElev)*w;
+      const d=d0*r**s,pr=(startPitch+(endPitch-startPitch)*sf)*Math.PI/180,br=(startBearing+dBearing*sf)*Math.PI/180;
+      const horiz=d*Math.sin(pr),vert=d*Math.cos(pr);
+      const rx=-horiz*Math.sin(br),ry=horiz*Math.cos(br);
+      const clr=78*Math.sin(Math.PI*s);
+      let lift=0;
+      for(const f of [.55,.8,1]){
+        const gz=worldHeightAt(cx+rx*f,cy+ry*f);
+        const req=gz+clr*Math.min(1,f/.55);
+        const rayZ=cz+vert*f;
+        if(req>rayZ)lift=Math.max(lift,req-rayZ);
+      }
+      if(lift>0){need[i]=lift;if(lift>maxNeed)maxNeed=lift}
+    }
+    const env=new Float32Array(need);
+    if(maxNeed>0){
+      for(let pass=0;pass<6;pass++){
+        const tmp=env.slice();
+        for(let i=1;i<N;i++)env[i]=Math.max(need[i],tmp[i-1]*.25+tmp[i]*.5+tmp[i+1]*.25);
+      }
+      for(let pass=0;pass<2;pass++){
+        const tmp=env.slice();
+        for(let i=1;i<N;i++)env[i]=tmp[i-1]*.25+tmp[i]*.5+tmp[i+1]*.25;
+      }
+      env[0]=0;env[N]=0;
+    }
+    const sampleEnv=s=>{
+      if(!maxNeed)return 0;
+      const f=s*N,i=Math.min(N-1,Math.floor(f)),u=f-i;
+      return env[i]+(env[i+1]-env[i])*u;
+    };
+
+    const canvas=map.getCanvas();
+    const stopOnUser=()=>area.cancelFlight();
+    canvas.addEventListener('pointerdown',stopOnUser,{passive:true});
+    canvas.addEventListener('wheel',stopOnUser,{passive:true});
+    canvas.addEventListener('touchstart',stopOnUser,{passive:true});
+    flightAbort=()=>{
+      canvas.removeEventListener('pointerdown',stopOnUser);
+      canvas.removeEventListener('wheel',stopOnUser);
+      canvas.removeEventListener('touchstart',stopOnUser);
+    };
+
+    // Suppress MapLibre's coarse-DEM collision bounce during our own DEM-verified flight
+    // so approaching a steep gorge (like Rocho) never bounces out and snaps back at the end.
+    if(!origElevate&&typeof map._elevateCameraIfInsideTerrain==='function'){
+      origElevate=map._elevateCameraIfInsideTerrain;
+      map._elevateCameraIfInsideTerrain=()=>({});
+    }
+
+    map.setCenterClampedToGround(false);
+    area.flight=true;
+    let t0=0;
+    const pad={top:0,bottom:0,left:0,right:0};
+    const step=now=>{
+      if(!t0)t0=now;
+      const raw=Math.min(1,Math.max(0,(now-t0)/durationMs));
+      const s=(1-(1-raw)**3)*.55+(raw*raw*(3-2*raw))*.45;
+      const sf=front(s);
+      const w=weight(s);
+      pad.top=startPad.top+(endPad.top-startPad.top)*sf;
+      pad.bottom=startPad.bottom+(endPad.bottom-startPad.bottom)*sf;
+      pad.left=startPad.left+(endPad.left-startPad.left)*sf;
+      pad.right=startPad.right+(endPad.right-startPad.right)*sf;
+      if(raw>=1){
+        flightRaf=0;
+        if(flightAbort){flightAbort();flightAbort=null}
+        area.flight=null;
+        map.jumpTo({center:endCenter,elevation:targetElev,zoom:endZoom,pitch:endPitch,bearing:endBearing,padding:endPad});
+        restoreElevate();
+        map.setCenterClampedToGround(true);
+        onDone?.();
+        return;
+      }
+      const center=area.coords(sx+(ex-sx)*w,sy+(ey-sy)*w);
+      const elevation=startElev+(targetElev-startElev)*w+sampleEnv(s);
+      const zoom=startZoom+(endZoom-startZoom)*s;
+      const pitch=startPitch+(endPitch-startPitch)*sf;
+      const bearing=startBearing+dBearing*sf;
+      map.jumpTo({center,elevation,zoom,pitch,bearing,padding:pad});
+      flightRaf=requestAnimationFrame(step);
+    };
+    flightRaf=requestAnimationFrame(step);
+  };
+  let map;
+  map = new maplibregl.Map({
     // Clamp interpolated centers without interrupting the animation with jumpTo.
-    transformRequest:prepareFoundations([...tiers,{ll:region.falls,elevation:946.145},{ll:festivalSite,elevation:463.7}]),
+    transformRequest:foundations,
     transformCameraUpdate:tr=>{
-      const next=area.flight?area.flight(tr):{};
+      const next={};
       const center=area.constrain(tr.center);
       if(center!==tr.center)next.center=maplibregl.LngLat.convert(center);
+      if(!area.flight&&map?.isEasing?.()&&area.local){
+        const curElev=next.elevation??tr.elevation??0;
+        const safe=clearMountains(next.center??tr.center,curElev,next.zoom??tr.zoom,next.pitch??tr.pitch,next.bearing??tr.bearing,85);
+        if(safe>curElev+1)next.elevation=safe;
+      }
       return next;
     },
     container: 'map', style, center: bounds.getCenter(), zoom: 10,
-    pixelRatio:Math.min(1.5,devicePixelRatio),maxTileCacheSize:96,
+    pixelRatio:Math.min(1.5,devicePixelRatio),maxTileCacheSize:320,fadeDuration:0,
 
     dragPan:{maxSpeed:0},bearingSnap:0,
     maxZoom: 19, pitch:57, maxPitch:80, dragRotate:true, touchPitch:true, renderWorldCopies: false,
@@ -244,7 +486,7 @@ async function start() {
   let correcting=false;
   // Clamp the center independently so MapLibre can interpolate terrain elevation.
   map.on('move',()=>{
-    if(correcting||map.isEasing())return;
+    if(correcting||map.isEasing()||area.flight)return;
     const p=map.getCenter(),q=area.constrain(p);
     if(q===p||p.distanceTo(q)<1)return;
     correcting=true;
@@ -287,26 +529,65 @@ async function start() {
     status.hidden = true;
     setMinimumZoom();
     map.setTerrain({source:'relief',exaggeration:terrainExaggeration});
+    area.warmLandmark=ll=>{
+      const tpl=map.getSource('basemap')?.tiles?.[0];
+      foundations.warmSite?.(ll,tpl);
+      area.warmForest?.(ll);
+    };
+    const allSites=[region.falls,...tiers.map(t=>t.ll)];
+    allSites.forEach((ll,i)=>setTimeout(()=>foundations.warmSite?.(ll,map.getSource('basemap')?.tiles?.[0]),900+i*550));
+    // Replace MapLibre's synchronous gl.readPixels() terrain picking & double
+    // depth/coords FBO passes with a fast CPU ray-terrain intersection so
+    // dragging, panning, rotating, and wheel-zooming never stall the GPU.
+    if(map.terrain&&map.painter){
+      map.painter.maybeDrawDepthAndCoords=()=>{};
+      map.terrain.depthAtPoint=()=>1;
+      map.terrain.pointCoordinate=pt=>{
+        const tr=map.transform,m=tr._pixelMatrixInverse;
+        if(!m)return null;
+        const x=pt.x,y=pt.y;
+        const rx=m[0]*x+m[4]*y+m[12],ry=m[1]*x+m[5]*y+m[13],rz=m[2]*x+m[6]*y+m[14],rw=m[3]*x+m[7]*y+m[15];
+        const ox=rx+m[8],oy=ry+m[9],oz=rz+m[10],ow=rw+m[11];
+        const x0=rx/rw,y0=ry/rw,z0=rz/rw,x1=ox/ow,y1=oy/ow,z1=oz/ow,dz=z1-z0;
+        if(dz>=-1e-6)return null;
+        const te=tr.elevation||0,ws=tr.worldSize;
+        let z=te,mx=0,my=0;
+        for(let i=0;i<4;i++){
+          const d=((z-te)-z0)/dz;
+          if(d<=0||d>1.5)return null;
+          mx=(x0+(x1-x0)*d)/ws;my=(y0+(y1-y0)*d)/ws;
+          const mc=new maplibregl.MercatorCoordinate(mx,my,z);
+          const h=map.queryTerrainElevation(mc.toLngLat());
+          if(h==null)break;
+          if(Math.abs(h-z)<3){z=h;break}
+          z+=(h-z)*.72;
+        }
+        return new maplibregl.MercatorCoordinate(mx,my,z);
+      };
+    }
     const card=document.querySelector('.trail-card'),cancel=document.querySelector('#cancel');
     const route=visible=>{
+      area.activeTrailId=visible?4:-1;
       for(const id of ['trail-line','trail-halo','trailhead'])map.setLayoutProperty(id,'visibility',visible?'visible':'none');
       controls.trail.textContent=visible?'ბილიკის ნახვა':'წავიდეთ';
       cancel.textContent=visible?'ბილიკის დამალვა':'ახლა არა';
+      map.triggerRepaint?.();
     };
     const baseAudio=story(card,map,area);
     const resetBase=()=>{baseAudio.stop();route(false);card.hidden=true;marker.setAttribute('aria-expanded','false')};
     const quests=createQuests(map,area,region,tiers,motion,resetBase);
-    const dismiss=()=>{quests.hide();resetBase();fit(bounds)};
+    const dismiss=()=>{area.cancelFlight?.();quests.hide();resetBase();fit(bounds)};
     cancel.onclick=dismiss;
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!card.hidden)dismiss()});
-    const marker=placeWaterfall(map, region.falls, ()=>{quests.hide();baseAudio.show("ninoskhevi",{id:'ninoskhevi',ll:region.falls,span:150,elevation:946.145},()=>route(false));card.hidden=false},area);
-    import('./sound.js?v=41').then(m=>m.soundscape(map,region.falls,area));
-    addLabel(map, 'ლაგოდეხი', region.town);
+    const marker=placeWaterfall(map, region.falls, ()=>{quests.hide(true);baseAudio.show("ninoskhevi",{id:'ninoskhevi',ll:region.falls,span:150,elevation:946.145},()=>route(false));card.hidden=false},area);
+    import('./sound.js?v=56').then(m=>m.soundscape(map,region.falls,area));
+    addLabel(map, 'ლაგოდეხი', region.town, area);
     for(const [id,center,zoom,pitch,bearing] of [
       ['festival',festivalSite,19,52,-12],
       ['vineyard',area.coords(1320,8792),18.05,55,23]
     ]){
       const button=document.getElementById(id);
+      if(!button)continue;
       button.disabled=false;
       button.onclick=()=>{
         map.stop();quests.hide();resetBase();selection=bounds;
@@ -325,11 +606,11 @@ async function start() {
       };
     }
     document.querySelector('#route-distance').textContent = new Intl.NumberFormat('ka-GE').format(region.trailLengthKm) + ' კმ · ერთი მიმართულებით';
-    for (const button of Object.values(controls)) button.disabled = false;
-    controls.increase.addEventListener('click', () => map.zoomIn({ duration: duration() }));
-    controls.decrease.addEventListener('click', () => map.zoomOut({ duration: duration() }));
-    controls.overview.addEventListener('click', dismiss);
-    controls.trail.addEventListener('click', ()=>{route(true);focusTrail()});
+    for (const button of Object.values(controls)) if (button) button.disabled = false;
+    controls.increase?.addEventListener('click', () => map.zoomIn({ duration: duration() }));
+    controls.decrease?.addEventListener('click', () => map.zoomOut({ duration: duration() }));
+    controls.overview?.addEventListener('click', dismiss);
+    controls.trail?.addEventListener('click', ()=>{route(true);focusTrail()});
 
     map.on('resize', () => {
       if (!map.getContainer().clientWidth || !map.getContainer().clientHeight) return;

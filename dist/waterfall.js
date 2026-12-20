@@ -1,10 +1,14 @@
-import {sky} from './sky.js?v=41';
-import {festival} from './festival.js?v=41';
-import {countryside} from './countryside.js?v=41';
+import {sky} from './sky.js?v=81';
+import {clouds} from './clouds.js?v=81';
+import {festival} from './festival.js?v=52';
+import {countryside} from './countryside.js?v=82';
+import {livingValley} from './living-valley.js?v=82';
+import {bridges} from './bridges.js?v=77';
+import {trails3d} from './trails3d.js?v=78';
 import {visibility} from './visibility.js?v=41';
-import {landmarks} from './landmarks.js?v=41';
-import {activity} from './life.js?v=41';
-import {woodland} from './forest.js?v=41';
+import {landmarks} from './landmarks.js?v=74';
+import {activity} from './life.js?v=81';
+import {woodland} from './forest.js?v=81';
 import {
   AmbientLight, BufferAttribute, BufferGeometry, ConeGeometry, DirectionalLight,
   DoubleSide, Group, HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
@@ -64,7 +68,7 @@ export function mountWaterfall(map,origin,motion,area){
       top=Math.min(y,top);bottom=Math.max(y,bottom);
     }
     span=Math.max(right-left,bottom-top);
-    inView=camera.projectionMatrix.elements[15]>0&&anchor.z<=1&&right>=0&&left<=2*w&&bottom>=0&&top<=2*h;
+    inView=camera.projectionMatrix.elements[15]>0&&anchor.z>=-1&&right>=-40&&left<=2*w+40&&bottom>=-40&&top<=2*h+40;
     if(inView)area.projectFalls(w*(1+anchor.x),h*(1-anchor.y),top,bottom,left,right,
       projectCrest(camera.projectionMatrix,w,h,pt));
     else area.projectFalls(-1000,-1000,-1000,-1000,-1000,-1000);
@@ -209,26 +213,32 @@ export function mountWaterfall(map,origin,motion,area){
       ripple.material.opacity = (1-t)*.58;
     }
   }
+  animateWater(0);
 
 
   const forest=woodland(map,origin,motion,area),life=activity(map,origin,area);
-  const flying=sky(map,area,motion),holiday=festival(map,area,motion);
-  const valley=countryside(map,area,forest.surface);
+  area.warmForest=forest.warmAt;
+  const flying=sky(map,area,motion),cloudDeck=clouds(map,area,motion),holiday=festival(map,area,motion);
+  const valley=countryside(map,area,forest.surface),living=livingValley(map,area,forest.surface),crossings=bridges(map,area,forest.surface),paths3d=trails3d(map,area,forest.surface);
   const localCamera=new Camera(),metre=origin.meterInMercatorCoordinateUnits();
   const localToMap=new Matrix4().makeTranslation(origin.x,origin.y,0).scale({x:metre,y:metre,z:metre});
   const canvas=map.getCanvas();
   let renderer,occlusion,refresh=true;
   const legend=landmarks(map,area,canvas);
   const density=[.48,.6,.75,.88,1];
-  let tier=3,matrix=null,width=0,height=0,frames=0,started=0,fast=0;
+  const baseDpr=Math.min(1.5,devicePixelRatio||1);
+  const dprSteps=baseDpr>1.25?[1,1.25,baseDpr]:baseDpr>1?[1,baseDpr]:[baseDpr];
+  let dprIdx=dprSteps.length-1,lowStreak=0,highStreak=0;
+  let tier=3,matrix=new Float64Array(16),hasMatrix=false,viewId=0,width=0,height=0,frames=0,started=0,fast=0;
   const counter=document.querySelector('#fps');
   let show=localStorage.getItem('fps')==='1';
   function display(rate){
+    if(!counter)return;
     counter.setAttribute('aria-pressed',String(show));
     counter.textContent=show?(rate??'··')+' FPS':'FPS';
     counter.dataset.low=String(show&&rate!=null&&rate<40);
   }
-  display();counter.onclick=()=>{show=!show;localStorage.setItem('fps',show?'1':'0');display();request()};
+  display();if(counter)counter.onclick=()=>{show=!show;localStorage.setItem('fps',show?'1':'0');display();request()};
   function sample(now){
     if(!started){started=now;frames=0}
 
@@ -238,6 +248,16 @@ export function mountWaterfall(map,origin,motion,area){
       fast=rate>54?fast+1:0;
       if(rate<43&&rate>2&&tier>0){tier--}
       else if(fast>=6&&tier<4){fast=0;tier++}
+      // Dynamic Adaptive Resolution Scaling (DRS): maintain locked 60 FPS on mobile/integrated GPUs
+      if(dprSteps.length>1){
+        if(rate<48&&rate>4){
+          highStreak=0;
+          if(++lowStreak>=2&&dprIdx>0){lowStreak=0;map.setPixelRatio(dprSteps[--dprIdx])}
+        }else if(rate>=57){
+          lowStreak=0;
+          if(++highStreak>=5&&dprIdx<dprSteps.length-1){highStreak=0;map.setPixelRatio(dprSteps[++dprIdx])}
+        }else{lowStreak=0;highStreak=0}
+      }
     }
     frames++;
   }
@@ -261,10 +281,11 @@ export function mountWaterfall(map,origin,motion,area){
       const now=performance.now(),seconds=motion.matches?0:now*.001;
       const next=options.defaultProjectionData.mainMatrix;
       const resized=width!==canvas.width||height!==canvas.height;
-      const moved=resized||!matrix||next.some((v,i)=>v!==matrix[i]);
+      let moved=resized||!hasMatrix;
+      if(!moved)for(let i=0;i<16;i++)if(next[i]!==matrix[i]){moved=true;break}
       if(moved||refresh){
         width=canvas.width;height=canvas.height;
-        if(moved)matrix=next.slice();
+        if(moved){for(let i=0;i<16;i++)matrix[i]=next[i];hasMatrix=true;viewId++}
         refresh=false;
         localCamera.projectionMatrix.fromArray(matrix).multiply(localToMap);
         const center=map.getCenter(),[cx,cy]=area.local(center),p=localCamera.projectionMatrix.elements;
@@ -275,25 +296,29 @@ export function mountWaterfall(map,origin,motion,area){
       }
       renderer.resetState();
       renderer.setViewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
-      occlusion.begin(moved,map.getZoom()<11);
-      forest.render(renderer,matrix);
+      occlusion.begin(moved,true);
+      forest.render(renderer,matrix,viewId);
       valley.render(renderer,localCamera,seconds);
+      living.render(renderer,localCamera,seconds);
+      crossings.render(renderer,localCamera);
+      paths3d.render(renderer,localCamera);
       holiday.render(renderer,localCamera,seconds);
       life.render(renderer,matrix,seconds,density[tier]);
       legend.render(renderer,seconds,occlusion);
-      if(inView){animateWater(seconds);occlusion.draw(renderer,scene,camera,area,span)}
-      flying.render(renderer,localCamera,seconds);
+      if(inView){if(span>=18)animateWater(seconds);occlusion.draw(renderer,scene,camera,area,span)}
+      flying.render(renderer,localCamera,seconds,moved);
+      cloudDeck.render(renderer,localCamera,now*.001,moved);
       refresh=occlusion.changed();
       legend.drawLights(renderer,seconds);
       sample(now);
-      if(!motion.matches||refresh||moved||occlusion.waiting())request();
+      if(!motion.matches||map.getZoom()<14.2||refresh||moved||occlusion.waiting()||forest.pending())request();
     },
     onRemove(){
       document.removeEventListener('visibilitychange',resume);
       motion.removeEventListener('change',resume);
       scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose()});
       map.off("groundready",occlusion.invalidate);
-      flying.dispose();holiday.dispose();valley.dispose();
+      flying.dispose();cloudDeck.dispose();holiday.dispose();paths3d.dispose();crossings.dispose();living.dispose();valley.dispose();
       occlusion.dispose();legend.dispose();life.dispose();forest.dispose();renderer.dispose();
     }
   });

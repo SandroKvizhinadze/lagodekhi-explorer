@@ -271,7 +271,7 @@ export function festival(map,area,motion){
       const r=Math.hypot(m[0],m[4],m[8]),s=Math.hypot(m[1],m[5],m[9]);
       if(w< -40||Math.abs(m[0]*x+m[4]*y+m[8]*lastZ+m[12])>w+46*(r+1)||
         Math.abs(m[1]*x+m[5]*y+m[9]*lastZ+m[13])>w+46*(s+1))return;
-      if(!scene.children.length)square(scene,uniforms);
+      if(!scene.children.length){if(map.isEasing?.()&&z<16)return;square(scene,uniforms)}
       uniforms.tick.value=motion?.matches?0:t;
       uniforms.lens.value=r*renderer.domElement.width*.5;
       renderer.render(scene,camera);

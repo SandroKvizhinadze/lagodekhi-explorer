@@ -35,7 +35,7 @@ export function fieldRecordings(ctx){
       .then(res=>{if(!res.ok)throw Error(key);return res.arrayBuffer()})
       .then(bytes=>ctx.decodeAudioData(bytes))
       .then(buffer=>{
-        if(key==='rooster'||key==='wolves')return {buffer};
+        if(key==='rooster')return {buffer};
         return seam(buffer);
       }).catch(e=>{
         buffers.delete(key);
@@ -99,7 +99,7 @@ export function fieldRecordings(ctx){
     if(level&&Math.abs(x-pan)>.004){fade(sky.pan,x,.045);pan=x}
     set('rotor',level*.079,rate);
   }
-  const calls={wolves:{at:13,weight:0},rooster:{at:17,weight:0}};
+  const calls={rooster:{at:17,weight:0}};
   const alarm=setInterval(()=>{
     if(ended||quiet||ducked||ctx.state!=='running')return;
     for(const [key,c] of Object.entries(calls)){
@@ -118,7 +118,6 @@ export function fieldRecordings(ctx){
     }
     if(quiet||ducked)rotors(0,0,1);
     for(const [key,volume] of Object.entries(levels))set(key,quiet?0:volume*weights[key]);
-    calls.wolves.weight=weights.wild;
     calls.rooster.weight=weights.rural;
     for(const [key,c] of Object.entries(calls)){
       if(playing.has(key))set(key,quiet?0:c.weight*.022,1,true);

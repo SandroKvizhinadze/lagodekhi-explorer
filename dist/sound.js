@@ -1,5 +1,5 @@
 import {heightAt} from './world-data.js?v=41';
-import {fieldRecordings} from './wildsounds.js?v=41';
+import {fieldRecordings} from './wildsounds.js?v=52';
 // Each land-cover cell contributes to more than one listening area.
 // Compact smooth kernels give adjacent camera positions continuous weights.
 const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
@@ -61,10 +61,10 @@ export function soundscape(map,falls,area){
     point:maplibregl.LngLat.convert(q.ll),high:q.elevation>2200,
     kind:q.id==='lake'?'lake':['ninoskhevi','rocho'].includes(q.id)?'falls':'birds'
   }));
-  let ctx,player,muted=localStorage.getItem('falls-muted')==='1';
+  let ctx,player,muted=button?localStorage.getItem('falls-muted')==='1':false;
   function init(){
     const Context=window.AudioContext||window.webkitAudioContext;
-    if(!Context){button.hidden=true;return}
+    if(!Context){if(button)button.hidden=true;return}
     ctx=new Context();
     player=fieldRecordings(ctx);
     area.rotors=player.rotors;
@@ -75,26 +75,31 @@ export function soundscape(map,falls,area){
   }
   function unlock(){
     if(muted)return;
+    try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
     if(!ctx)init();
     if(ctx&&ctx.state!=='running')ctx.resume().then(update).catch(()=>{});
     update();
   }
   function label(){
+    if(!button)return;
     button.setAttribute('aria-pressed',String(muted));
     button.title=muted?'ხმის ჩართვა':'ხმის გამორთვა';
     button.setAttribute('aria-label',button.title);
   }
-  const events=['click','keydown','pointerdown','touchend'];
+  const events=['click','keydown','pointerdown','touchstart','touchend'];
   const gesture=()=>{if(ctx?.state!=='running')unlock()};
-  button.onclick=()=>{muted=!muted;localStorage.setItem('falls-muted',+muted);label();unlock();update()};
-  for(const event of events)window.addEventListener(event,gesture,{passive:true});
+  if(button)button.onclick=()=>{muted=!muted;localStorage.setItem('falls-muted',+muted);label();unlock();update()};
+  for(const event of events)window.addEventListener(event,gesture,{passive:true,capture:true});
   document.addEventListener('visibilitychange',update);
   area.soundUpdate=update;
-  map.on('move',update);label();
+  let moveTimer=0;
+  const onMove=()=>{if(!moveTimer)moveTimer=setTimeout(()=>{moveTimer=0;update()},160)};
+  map.on('move',onMove);map.on('moveend',update);label();
   map.once('remove',()=>{
+    clearTimeout(moveTimer);
     area.rotors=null;area.soundUpdate=null;player?.dispose();ctx?.close();
-    for(const event of events)window.removeEventListener(event,gesture);
+    for(const event of events)window.removeEventListener(event,gesture,true);
     document.removeEventListener('visibilitychange',update);
-    map.off('move',update);
+    map.off('move',onMove);map.off('moveend',update);
   });
 }

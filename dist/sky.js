@@ -103,6 +103,53 @@ function helicopter(shell,pod,quad){
   pod(-7,.222,.97,.14,.17,.15,0xfcb221);
 }
 
+// High-wing touring propeller airplane (Cessna/bush-plane silhouette, facing +X, ~14m wingspan)
+function propPlane(shell,pod,quad){
+  const body=0xf6f2e8,accent=0xd93f32,glass=0x3f9ec2,dark=0x263540,metal=0xcbd6dc,tip=0xffcc33;
+  // Streamlined fuselage from tail cone to nose cowling
+  shell([
+    [-7.6,0,.38,.12,.16],[-5.2,0,.28,.48,.58],[-2.2,0,.18,1.02,1.16],
+    [.8,0,.12,1.18,1.22],[2.9,0,.12,1.04,1.02],[4.35,0,.14,.62,.62],[4.85,0,.15,.16,.16]
+  ],body,0,10);
+  // Crimson racing stripe along both sides of the fuselage
+  for(const s of [-1,1]){
+    quad([-6.6,s*.28,.42],[-2.0,s*1.04,.22],[2.6,s*1.12,.18],[4.1,s*.68,.18],accent);
+  }
+  // Windshield & cabin side windows
+  pod(1.65,0,.64,1.65,1.02,.62,glass,0,10);
+  for(const s of [-1,1]){
+    quad([-.9,s*1.12,.32],[.9,s*1.18,.32],[.7,s*1.08,.82],[-.7,s*1.02,.82],glass);
+  }
+  // High-mounted broad tapered wings with wingtip navigation lights
+  for(const s of [-1,1]){
+    quad([1.2,0,1.18],[-1.1,0,1.18],[-.9,s*8.2,1.48],[.95,s*8.2,1.48],body);
+    quad([.95,s*6.2,1.43],[-.92,s*6.2,1.43],[-.9,s*8.2,1.48],[.95,s*8.2,1.48],accent);
+    // Wing strut connecting lower cabin to mid-wing
+    quad([.25,s*1.02,-.55],[.45,s*1.02,-.55],[.45,s*4.3,1.33],[.25,s*4.3,1.33],dark);
+    // Navigation lights (port red / starboard green)
+    pod(.1,s*8.28,1.50,.26,.22,.16,s>0?0x44f288:0xff4444,0,6);
+    // Horizontal tail stabilizer
+    quad([-5.7,0,.46],[-7.3,0,.46],[-7.4,s*2.9,.54],[-6.1,s*2.9,.54],body);
+    quad([-6.9,s*1.8,.50],[-7.35,s*1.8,.50],[-7.4,s*2.9,.54],[-6.1,s*2.9,.54],accent);
+    // Main fixed landing gear strut & wheel
+    quad([.1,s*.95,-.55],[.3,s*.95,-.55],[.3,s*1.55,-1.55],[.1,s*1.55,-1.55],metal);
+    pod(.2,s*1.6,-1.65,.52,.22,.46,dark,0,6);
+  }
+  // Vertical tail fin & rudder
+  quad([-5.2,0,.42],[-7.4,0,.48],[-7.6,0,2.95],[-6.3,0,2.95],body);
+  quad([-6.9,0,1.95],[-7.5,0,1.95],[-7.6,0,2.95],[-6.3,0,2.95],accent);
+  // Nose landing gear
+  quad([3.3,0,-.45],[3.5,0,-.45],[3.5,0,-1.45],[3.3,0,-1.45],metal);
+  pod(3.4,0,-1.52,.44,.2,.42,dark,0,6);
+  // Propeller spinner cone (rigid) + spinning 2-blade nose propeller (joint 5)
+  pod(4.95,0,.15,.46,.28,.28,accent,0,8);
+  for(const k of [0,1]){
+    const s=k?1:-1;
+    quad([4.92,-.14,.15],[4.92,.14,.15],[4.92,.22,.15+s*1.88],[4.92,-.22,.15+s*1.88],dark,5);
+    quad([4.92,-.20,.15+s*1.48],[4.92,.20,.15+s*1.48],[4.92,.22,.15+s*1.88],[4.92,-.22,.15+s*1.88],tip,5);
+  }
+}
+
 const vertexShader=`
  attribute vec3 tint;
  attribute float joint;
@@ -125,6 +172,8 @@ const vertexShader=`
      p.xy=turn(pose.x)*p.xy;
    }else if(joint==4.){
      p.xz=turn(2.1*pose.x)*(p.xz-vec2(-7.,.97))+vec2(-7.,.97);
+   }else if(joint==5.){
+     p.yz=turn(pose.x)*(p.yz-vec2(0.,.15))+vec2(0.,.15);
    }
    paint=tint;
    gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);
@@ -147,7 +196,7 @@ export function sky(map,area,motion){
     scene.add(m);return m;
   }
 
-  const birds=batch(eagle,128),choppers=batch(helicopter,4);
+  const birds=batch(eagle,128),choppers=batch(helicopter,16),planes=batch(propPlane,10);
   function place(m,x,y,z,yaw,pitch,roll,phase,head=0,close=false){
     if(m.count>=m.instanceMatrix.count)return;
     item.position.set(x,y,z);
@@ -159,29 +208,62 @@ export function sky(map,area,motion){
   function upload(m){
     m.visible=m.count>0;
     if(!m.visible)return;
-    m.instanceMatrix.needsUpdate=true;
-    m.geometry.attributes.pose.needsUpdate=true;
+    m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,m.count*16);m.instanceMatrix.needsUpdate=true;
+    const pose=m.geometry.attributes.pose;
+    pose.clearUpdateRanges();pose.addUpdateRange(0,m.count*3);pose.needsUpdate=true;
   }
 
   // Patrol centres and all flock members are created once, from the same
   // persistent elevation atlas as the trees. Culling only changes draw lists.
   const view=new Frustum(),bounds=new Sphere(),position=new Vector3(),p={};
-  const home=[[46.2708,41.8243],[46.1342,41.8089]].map(ll=>area.local(ll));
-  let atlas,groups=[],routes=[];
+  // Patrol centres distributed across all of Lagodekhi (valley, town, foothills, rivers)
+  const home=[
+    [46.2708,41.8243],[46.1342,41.8089],[46.225,41.825],[46.192,41.785],
+    [46.262,41.775],[46.075,41.795],[46.165,41.745],[46.215,41.720],
+    [46.118,41.755],[46.288,41.855],[46.245,41.862],[46.302,41.815]
+  ].map(ll=>area.local(ll));
+  const planeHome=[
+    [46.210,41.795,2150,1150,360,.042],
+    [46.135,41.768,2450,1280,440,-.038],
+    [46.255,41.832,1650,920,390,.048],
+    [46.178,41.735,1950,1040,480,-.041],
+    [46.088,41.782,1750,980,410,.045],
+    [46.242,41.762,1550,860,340,-.052]
+  ].map(([lng,lat,rx,ry,alt,spd])=>{const [x,y]=area.local([lng,lat]);return {x,y,rx,ry,alt,spd}});
+  let atlas,groups=[],routes=[],planeRoutes=[],flockGrid;
+  const GRID_CELL=1000,gridKey=(x,y)=>Math.floor(x/GRID_CELL)+Math.floor(y/GRID_CELL)*1024;
   function init(){
     if(!area.world||atlas)return;
     atlas=area.world;
     groups=population(area).flocks;
-    for(const [x,y] of home){
+    flockGrid=new Map();
+    for(const f of groups){
+      const k=gridKey(f.x,f.y);
+      let cell=flockGrid.get(k);
+      if(!cell){cell=[];flockGrid.set(k,cell)}
+      cell.push(f);
+    }
+    home.forEach(([x,y],idx)=>{
       let floor=0,ok=true;
+      const rx=780+(idx%3)*240,ry=440+(idx%2)*160;
       for(let i=0;i<24;i++){
-        const a=i*PI/12,X=x+860*cos(a),Y=y+465*sin(a);
+        const a=i*PI/12,X=x+rx*cos(a),Y=y+ry*sin(a);
         const ll=area.coords(X,Y);
         if(!area.inside(ll.lng,ll.lat)){ok=false;break}
         floor=Math.max(floor,heightAt(atlas,X,Y)*area.exaggeration);
       }
-      if(ok&&floor>0)routes.push({x,y,z:floor+176});
-    }
+      if(ok&&floor>0)routes.push({x,y,rx,ry,z:floor+170+(idx%4)*48,spd:.048+(idx%5)*.008,dir:idx%2?-1:1,phase:idx*1.9});
+    });
+    planeHome.forEach((h,idx)=>{
+      let floor=0,insideCnt=0;
+      for(let i=0;i<24;i++){
+        const a=i*PI/12,X=h.x+h.rx*cos(a),Y=h.y+h.ry*sin(a);
+        const ll=area.coords(X,Y);
+        if(area.inside(ll.lng,ll.lat))insideCnt++;
+        floor=Math.max(floor,heightAt(atlas,X,Y)*area.exaggeration);
+      }
+      if(insideCnt>=16&&floor>0)planeRoutes.push({...h,z:floor+h.alt,phase:idx*1.37});
+    });
   }
   function visible(matrix,x,y,z){
     point.set(x,y,z).applyMatrix4(matrix);
@@ -192,18 +274,22 @@ export function sky(map,area,motion){
     return a[3]*x+a[7]*y+a[11]*z+a[15]>0;
   }
   function swarm(matrix,t){
-    if(area.altitude>960)return;
+    if(area.altitude>960||!flockGrid)return;
     view.setFromProjectionMatrix(matrix);
-    for(const f of groups){
-      bounds.center.set(f.x,f.y,f.z);bounds.radius=f.radius;
-      if(position.distanceToSquared(bounds.center)>(326+f.radius)**2||!view.intersectsSphere(bounds))continue;
-      for(const b of f.members){
-        if(visitor===b)continue;
-        poseAt(area,f,b,t,p);
-        if(!visible(matrix,p.x,p.y,p.z))continue;
-        const d=Math.hypot(p.x-position.x,p.y-position.y,p.z-position.z);
-        if(d<326)place(birds,p.x,p.y,p.z,p.yaw,.02,p.bank,p.wing);
-
+    const cx=Math.floor(position.x/GRID_CELL),cy=Math.floor(position.y/GRID_CELL);
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      const cell=flockGrid.get((cx+dx)+(cy+dy)*1024);
+      if(!cell)continue;
+      for(const f of cell){
+        bounds.center.set(f.x,f.y,f.z);bounds.radius=f.radius;
+        if(position.distanceToSquared(bounds.center)>(326+f.radius)**2||!view.intersectsSphere(bounds))continue;
+        for(const b of f.members){
+          if(visitor===b)continue;
+          poseAt(area,f,b,t,p);
+          if(!visible(matrix,p.x,p.y,p.z))continue;
+          const d=Math.hypot(p.x-position.x,p.y-position.y,p.z-position.z);
+          if(d<326)place(birds,p.x,p.y,p.z,p.yaw,.02,p.bank,p.wing);
+        }
       }
     }
   }
@@ -218,10 +304,19 @@ export function sky(map,area,motion){
   }
   function patrol(matrix,t){
     for(let i=0;i<routes.length;i++){
-      const r=routes[i],a=t*.059+i*2.7,X=r.x+860*cos(a),Y=r.y+465*sin(a),Z=r.z+15*sin(a*2);
+      const r=routes[i],a=t*r.spd*r.dir+r.phase;
+      const X=r.x+r.rx*cos(a),Y=r.y+r.ry*sin(a),Z=r.z+16*sin(a*2);
       if(visible(matrix,X,Y,Z))
-        place(choppers,X,Y,Z,Math.atan2(465*cos(a),-860*sin(a)),.09,-.18,t*29%TAU);
+        place(choppers,X,Y,Z,Math.atan2(r.ry*cos(a)*r.dir,-r.rx*sin(a)*r.dir),.08,-.16*r.dir,(t*29+i*3)%TAU);
       engine(matrix,X,Y,Z,.3,1);
+    }
+    for(let i=0;i<planeRoutes.length;i++){
+      const r=planeRoutes[i],a=t*r.spd+r.phase;
+      const X=r.x+r.rx*cos(a),Y=r.y+r.ry*sin(a),Z=r.z+28*sin(a*1.5);
+      if(visible(matrix,X,Y,Z)){
+        const dir=r.spd>=0?1:-1;
+        place(planes,X,Y,Z,Math.atan2(r.ry*cos(a)*dir,-r.rx*sin(a)*dir),.03,-.24*dir,(t*46+i*2.1)%TAU);
+      }
     }
   }
 
@@ -244,10 +339,16 @@ export function sky(map,area,motion){
   // and return follow the same orbit, even if the viewer turns or leaves.
   let visitor=null,nest=null;
   function choose(){
+    if(!flockGrid)return false;
     let best=Infinity;
-    for(const f of groups){
-      const d=position.distanceToSquared(point.set(f.x,f.y,f.z+f.clearance));
-      if(d<best&&d<480**2){nest=f;best=d}
+    const cx=Math.floor(position.x/GRID_CELL),cy=Math.floor(position.y/GRID_CELL);
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      const cell=flockGrid.get((cx+dx)+(cy+dy)*1024);
+      if(!cell)continue;
+      for(const f of cell){
+        const d=position.distanceToSquared(point.set(f.x,f.y,f.z+f.clearance));
+        if(d<best&&d<480**2){nest=f;best=d}
+      }
     }
     if(!nest)return false;
     visitor=nest.members[0];return true;
@@ -312,22 +413,27 @@ export function sky(map,area,motion){
     started=t;side*=-1;high=aerial;
     if(!high)visitBird(0,t,matrix);
   }
+  let hasPos=false;
   return {
-    render(renderer,camera,t){
+    render(renderer,camera,t,moved=true){
       if(!t||motion.matches){area.rotors?.(0,0,1);return}
       init();
-      birds.count=choppers.count=rotor=0;
-      const m=camera.projectionMatrix,e=inverse.copy(m).invert().elements;
-      if(!e[11])return;
-      position.set(e[8]/e[11],e[9]/e[11],e[10]/e[11]);
+      birds.count=choppers.count=planes.count=rotor=0;
+      const m=camera.projectionMatrix;
+      if(moved!==false||!hasPos){
+        const e=inverse.copy(m).invert().elements;
+        if(!e[11])return;
+        position.set(e[8]/e[11],e[9]/e[11],e[10]/e[11]);
+        hasPos=true;
+      }
       patrol(m,t);encounter(m,t);swarm(m,t);
       area.rotors?.(rotor,stereo,rate);
-      upload(birds);upload(choppers);
-      if(birds.count||choppers.count)renderer.render(scene,camera);
+      upload(birds);upload(choppers);upload(planes);
+      if(birds.count||choppers.count||planes.count)renderer.render(scene,camera);
     },
     dispose(){
       area.rotors?.(0,0,1);
-      birds.geometry.dispose();birds.dispose();choppers.geometry.dispose();choppers.dispose();material.dispose();
+      birds.geometry.dispose();birds.dispose();choppers.geometry.dispose();choppers.dispose();planes.geometry.dispose();planes.dispose();material.dispose();
     }
   };
 }

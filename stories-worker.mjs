@@ -1,5 +1,5 @@
 const ownerDigest='26d76245cb94beee41c3a0863d0174939f48592556b1d4acb7c6d29177d793bb';
-const ids=new Set(['ninoskhevi','lake','rocho','meteo','demidov','reserve']);
+const ids=new Set(['ninoskhevi','lake','rocho','meteo','demidov']);
 const cache={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
 const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{...cache,...headers}});
 async function hash(value){

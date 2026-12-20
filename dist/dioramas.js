@@ -190,7 +190,10 @@ export function artMaterials(){
   });
   return {solid,water,haze,flag,time,pixels};
 }
-export const lakeEdge=[[-107,-164],[15,-184],[172,-237],[159,-205],[146,-151],[141,-141],[150,-111],[147,-86],[130,-70],[101,-50],[86,-15],[73,12],[48,39],[43,60],[23,77],[14,89],[-6,100],[-21,131],[-41,159],[-62,179],[-96,187],[-130,175],[-161,152],[-169,126],[-137,-4],[-125,-59],[-113,-89],[-104,-148]];
+// Full real OSM polygon of Black Rock Lake (way/40500696 — გრძელი ტბა / Khala-Khel),
+// including both the Georgian & Dagestan halves (747 m x 419 m, 17.9 ha).
+export const lakeEdge=[[-169,126],[-161,152],[-130,175],[-96,187],[-62,179],[-6,100],[43,60],[101,-51],[147,-85],[150,-111],[141,-140],[181,-258],[186,-332],[242,-390],[250,-427],[250,-465],[167,-559],[138,-552],[124,-529],[63,-478],[47,-471],[22,-479],[9,-454],[-6,-474],[-43,-494],[-77,-471],[-58,-438],[-99,-435],[-121,-417],[-154,-317],[-104,-148]];
+const lakeCenter=[20,-350];
 function waterSurface(group,mat,w,d,z,kind,rings){
   const p=[],field=[],idx=[],n=kind?56:lakeEdge.length;
   for(let i=0;i<=rings;i++){
@@ -199,7 +202,7 @@ function waterSurface(group,mat,w,d,z,kind,rings){
       const t=TAU*j/n;
       const k=f*(1+.07*cos(3*t)+.045*sin(5*t)+.033*sin(t*8));
       if(kind)p.push(w*k*cos(t),.035,z+d*k*sin(t));
-      else p.push(f*lakeEdge[j][0],0,f*lakeEdge[j][1]);
+      else p.push(lakeCenter[0]+f*(lakeEdge[j][0]-lakeCenter[0]),0,lakeCenter[1]+f*(lakeEdge[j][1]-lakeCenter[1]));
       field.push(kind,f,0);
       if(i>0){
         const a=(i-1)*n+j,b=(i-1)*n+(j+1)%n;
@@ -307,28 +310,33 @@ function build(id,mat){
   const emit=(x,y,z,kind,diameter)=>{mist.push(x,y,z);param.push(kind,r(),diameter)};
   const rock=(...a)=>boulder(d,r,...a);
   if(id===0){
-    // Local metre offsets of the Georgian shoreline from the z14 water polygon,
-    // cut at Lagodekhi's northern boundary. No second lake beneath the model.
+    // Full shoreline of Black Rock Lake (way/40500696 — Georgia + Dagestan halves)
+    // cradled by snow-dusted granite alpine cirque cliffs around ALL shores.
     const shore=lakeEdge.map(([x,z])=>[x,-.36,z]);
+    const [lcx,lcz]=lakeCenter;
     function bank(scale,tall){
       return shore.map(([x,,z],i)=>{
-        const k=i<3?1:scale+.024*(r()-.5);
-        return [x*k,tall(i),z*k];
+        const k=scale+.028*(r()-.5);
+        return [lcx+(x-lcx)*k,tall(i),lcz+(z-lcz)*k];
       });
     }
-    const ledge=bank(1.035,i=>.4+1.7*r()),wall=bank(1.12,i=>1+r()*4+((i<9||i>21)?8+11*r():0));
-    const outer=bank(1.24,()=>-4-r()*6);
+    const ledge=bank(1.045,()=>.45+1.7*r());
+    const wall=bank(1.13,i=>{
+      const highRidge=i>=11&&i<=29||i<=1||i>=30;
+      return 1.5+r()*4+(highRidge?10+14*r():4+6*r());
+    });
+    const outer=bank(1.26,()=>-4.5-r()*6);
     b.strip(shore,ledge,0xb2cdd9);b.strip(ledge,wall,0xe2eff6);b.strip(wall,outer,0xc8dae7);
-    b.disk([0,-10,0],shore,0x184067);
+    b.disk([lcx,-10,lcz],shore,0x184067);
     waterSurface(group,mat,0,0,0,0,9);
     for(let i=0;i<shore.length;i++){
       const j=(i+1)%shore.length;
-      const count=Math.max(2,Math.ceil(vec(shore[i]).distanceTo(vec(shore[j]))/15));
+      const count=Math.max(2,Math.ceil(vec(shore[i]).distanceTo(vec(shore[j]))/18));
       for(let k=0;k<count;k++){
         const [x,y,z]=mix(wall[i],wall[j],k/count);
-        const high=y>10&&i!==0&&i!==1;
-        if((high&&r()<.69)||r()<.17){
-          boulder(b,r,x,y-6,z,6+r()*13,r()*13+5,6+r()*10,0x637285,r()>.15?0xe8f1fe:0x79899a,6);
+        const high=y>10;
+        if((high&&r()<.68)||r()<.19){
+          boulder(b,r,x,y-6,z,6+r()*13,r()*14+5,6+r()*10,0x637285,r()>.14?0xe8f1fe:0x79899a,6);
         }
         if(high&&r()>.25)d.tri(mix(wall[i],wall[j],k/count),mix(wall[i],wall[j],(k+1)/count),
           mix(mix(ledge[i],ledge[j],k/count),[x,y,z],.48*r()+.21),0xd3e7f3);
@@ -338,7 +346,7 @@ function build(id,mat){
         }
       }
     }
-    for(let i=0;i<23;i++)emit((r()-.55)*218,4+r()*6,(r()-.58)*300,1,42+r()*65);
+    for(let i=0;i<32;i++)emit(-150+r()*380,4+r()*6,-540+r()*700,1,46+r()*68);
   }else if(id===1){
     for(const s of [-1,1]){
       for(let i=0;i<9;i++){

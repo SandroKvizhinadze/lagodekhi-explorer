@@ -7,14 +7,14 @@ import {build,artMaterials} from './dist/dioramas.js';
 import {Vector3,AdditiveBlending} from './dist/vendor/three.module.min.js';
 const get=p=>JSON.parse(readFileSync('./dist/'+p+'.json'));
 const area=municipality(get('region')),data=get('treks');
-assert.deepEqual(data.map(o=>o.ll),[[46.3681,41.9324],[46.3042,41.875],[46.3573,41.8744],[46.3375,41.9225],[46.2903,41.8364]]);
+assert.deepEqual(data.map(o=>o.ll),[[46.3681,41.9324],[46.3042,41.875],[46.3573,41.8744],[46.3375,41.9225]]);
 const mat=artMaterials();
 for(const [i,q] of data.entries()){
   assert.ok(area.inside(...q.ll));
   assert.ok(q.trail.length>20&&q.trail.every(p=>area.inside(...p)));
   const last=q.trail.at(-1);
   const gap=Math.hypot((last[0]-q.ll[0])*83000,(last[1]-q.ll[1])*111100);
-  assert.ok(gap<(i===4?900:125));
+  assert.ok(gap<125);
   const lat=q.ll[1]*Math.PI/180;
   const unit=1/(2*Math.PI*6371008.8*Math.cos(lat));
   const origin={x:(q.ll[0]+180)/360,y:.5-Math.asinh(Math.tan(lat))/(2*Math.PI),z:q.elevation*unit*1.9,
@@ -68,7 +68,7 @@ lights.render(renderer,0,400,300);
 assert.equal(calls,1);
 const {position,intensity}=points.geometry.attributes;
 const initial=intensity.getX(0);
-for(let i=0;i<5;i++){
+for(let i=0;i<beacons.length;i++){
   const q=beacons[i];
   const dy=parseFloat(q.el.firstElementChild.style.translate.split(' ')[1]);
   assert.ok(Math.abs(dy)<=1.1);
@@ -77,12 +77,12 @@ for(let i=0;i<5;i++){
   assert.ok(Math.abs(300*(1-position.getY(i))-q.orbY-dy)<.01);
   assert.equal(position.getZ(i),54);
 }
-beacons[4].el.hidden=true;
+beacons[2].el.hidden=true;
 beacons[3].date='demo';
 lights.render(renderer,1.6,400,300);
 assert.equal(calls,2);
 assert.ok(initial<intensity.getX(0)&&intensity.getX(0)<.82);
-assert.ok(intensity.getX(3)<0);
+assert.ok(intensity.getX(2)<0);
 for(const q of beacons)q.el.hidden=true;
 lights.render(renderer,2,400,300);
 assert.equal(calls,2);

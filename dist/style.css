@@ -130,62 +130,83 @@ h1, h2, p { margin: 0; }
   font-variant-numeric: tabular-nums;
 }
 .place-tag {
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 0;
-  cursor: pointer;
-  pointer-events: auto;
-  padding: 0;
-  height: 32px;
-  white-space: nowrap;
-  background: #0e1616f2;
-  color: var(--text);
-  border: 1px solid #6b8059;
-  border-left: 3px solid var(--lime);
-  border-radius: 0;
-  box-shadow: 0 3px 12px #00000080;
-  font-size: .76rem;
-  letter-spacing: .01em;
-  transition: border-color .14s ease, background .14s ease, box-shadow .14s ease;
-}
-.place-tag .place-logo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 30px;
-  flex: none;
-  color: var(--lime);
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #f6ffea;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  box-shadow: none;
+  transition: transform .18s ease;
+}
+.place-tag::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #c8ff5ab8 0%, #8be02c66 36%, #5ac41800 72%);
+  pointer-events: none;
+  transition: transform .2s ease, opacity .2s ease;
+}
+.place-tag .place-logo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: #f6ffea;
+  pointer-events: none;
+  filter: drop-shadow(0 1.4px 2px #0f2607f0) drop-shadow(0 0 7px #98f038d9);
+  animation: glimmer 5.4s ease-in-out infinite;
 }
 .place-tag .place-logo svg {
-  width: 17px;
-  height: 17px;
-  stroke-width: 1.9;
+  width: 25px;
+  height: 25px;
+  fill: currentColor;
+  stroke: none;
 }
 .place-tag .place-name {
-  display: inline-block;
-  max-width: 0;
+  position: absolute;
+  top: calc(100% - 4px);
+  left: 50%;
+  transform: translate(-50%, -6px);
+  padding: 2px 9px;
+  white-space: nowrap;
+  pointer-events: none;
   opacity: 0;
-  padding: 0;
-  overflow: hidden;
-  transition: max-width .24s ease, opacity .18s ease, padding .2s ease;
+  font-size: .82rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+  color: #f7ffed;
+  text-shadow: 0 1px 2px #071204, 0 0 6px #071204, 0 0 12px #58bd18aa;
+  background: radial-gradient(ellipse at center, #0c1709c4 0%, #0c170900 78%);
+  transition: opacity .22s ease, transform .24s ease;
 }
 .place-tag.is-open .place-name {
-  max-width: 140px;
   opacity: 1;
-  padding: 0 10px 0 3px;
+  transform: translate(-50%, 0);
 }
-.place-tag.is-open {
-  border-color: var(--lime);
-  background: #101b18f5;
+.place-tag:is(:hover, :focus-visible)::before {
+  transform: scale(1.18);
 }
-.place-tag:hover {
-  border-color: var(--lime);
-  background: #16221ff5;
-  box-shadow: 0 4px 16px #00000099;
+.place-tag:is(:hover, :focus-visible) .place-logo {
+  filter: drop-shadow(0 1px 2px #0f2607) drop-shadow(0 0 6px #ffffffcc) drop-shadow(0 0 14px #b5ed54);
 }
 @media (prefers-reduced-motion: reduce) {
-  .place-tag, .place-tag .place-name { transition: none; }
+  .place-tag, .place-tag::before, .place-tag .place-logo, .place-tag .place-name {
+    transition: none;
+    animation: none;
+  }
 }
 
 /* ==========================================================================

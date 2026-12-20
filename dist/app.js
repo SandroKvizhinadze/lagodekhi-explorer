@@ -135,13 +135,13 @@ function addLabel(map, title, coordinates, area) {
   element.innerHTML =
     '<span class="place-logo" aria-hidden="true">' +
       '<svg viewBox="0 0 24 24">' +
-        '<path d="M3 20h18M5 20v-7l4-3v10M9 20V7l3-2.5L15 7v13M15 20v-9l4 2v7"/>' +
-        '<path d="M11 10h2M11 14h2M7 15h0M17 15h0"/>' +
+        '<path fill="currentColor" stroke="none" d="M12 1.6 13.7 3.6 12 5.6 10.3 3.6Z"/>' +
+        '<path fill="currentColor" fill-rule="evenodd" stroke="none" d="M8.5 6.8h1.8v1.6h1.2V6.8h1v1.6h1.2V6.8h1.8v4.3l2.2 1.4V10h1.4v1.1h1v1.3h1.3v1.2l-1 .4v6.7H3.6V14l-1-.4v-1.2h1.3v-1.3h1V10h1.4v2.5l2.2-1.4ZM10.5 20.7h3v-3.5a1.5 1.5 0 0 0-3 0ZM6.2 15.6v2.1h1.7v-2.1ZM16.1 15.6v2.1h1.7v-2.1ZM11.1 10.8v2h1.8v-2Z"/>' +
       '</svg>' +
     '</span>' +
     '<span class="place-name"></span>';
   element.querySelector('.place-name').textContent = title;
-  const label = new maplibregl.Marker({ element, anchor: 'top', offset: [0, 8] })
+  const label = new maplibregl.Marker({ element, anchor: 'center', offset: [0, -6] })
     .setLngLat(coordinates).addTo(map);
   let expanded = false;
   const syncLabel = () => {

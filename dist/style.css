@@ -147,7 +147,7 @@ h1, h2, p { margin: 0; }
   pointer-events: auto;
   touch-action: manipulation;
   box-shadow: none;
-  transition: transform .18s ease;
+  will-change: transform;
 }
 .place-tag::before {
   content: "";
@@ -167,7 +167,6 @@ h1, h2, p { margin: 0; }
   color: #f6ffea;
   pointer-events: none;
   filter: drop-shadow(0 1.4px 2px #0f2607f0) drop-shadow(0 0 7px #98f038d9);
-  animation: glimmer 5.4s ease-in-out infinite;
 }
 .place-tag .place-logo svg {
   width: 25px;

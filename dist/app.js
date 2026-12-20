@@ -141,7 +141,7 @@ function addLabel(map, title, coordinates, area) {
     '</span>' +
     '<span class="place-name"></span>';
   element.querySelector('.place-name').textContent = title;
-  const label = new maplibregl.Marker({ element, anchor: 'center', offset: [0, -6] })
+  const label = new maplibregl.Marker({ element, anchor: 'center', offset: [0, 0] })
     .setLngLat(coordinates).addTo(map);
   let expanded = false;
   const syncLabel = () => {

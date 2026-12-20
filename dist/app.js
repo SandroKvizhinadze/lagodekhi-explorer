@@ -23,14 +23,6 @@ function line(id, source, paint) {
 function mapStyle(region) {
   return {
     version: 8,
-    sky: {
-      'sky-color': '#1c2527',
-      'horizon-color': '#273234',
-      'fog-color': '#232c2e',
-      'fog-ground-blend': 0.65,
-      'horizon-fog-blend': 0.65,
-      'sky-horizon-blend': 0.5,
-    },
     sources: {
       parcels:{type:'geojson',data:url('parcels.json?v=73').href,maxzoom:14,tolerance:.42},
       roads:{type:'geojson',data:url('roads.json?v=78').href,maxzoom:14,tolerance:.18},

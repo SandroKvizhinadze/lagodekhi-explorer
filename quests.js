@@ -1,11 +1,10 @@
-import {story} from './stories.js?v=43';
+import {story} from './stories.js?v=55';
 // The marker order matches the DEM and OSM snapshot in treks.json.
 export const places=[
-  {id:'lake',title:'შავკლდის ტბა',name:'Black Rock Lake',top:58,span:480,icon:'M2 14l7-10 6 8 3-4 4 6M6 9l3 1 2-2M3 17q2 2 5 0t5 0t5 0t4 0M5 21h14'},
+  {id:'lake',title:'შავკლდის ტბა',name:'Black Rock Lake',top:58,span:760,icon:'M2 14l7-10 6 8 3-4 4 6M6 9l3 1 2-2M3 17q2 2 5 0t5 0t5 0t4 0M5 21h14'},
   {id:'rocho',title:'როჭოს ჩანჩქერი',name:'Rocho Waterfall',top:10,span:19,icon:'M3 4h8q6 0 6 6v4M4 8h6q3 0 3 4v3M8 12v3M2 18q3 2 5 0t5 0t5 0t5 0'},
   {id:'meteo',title:'მეტეოს ტურისტული თავშესაფარი',name:'Meteo Hut',top:12,span:23,icon:'M2 12L12 3l10 9M5 10v10h14V10M10 20v-7h4v7M17 6V3h2v5'},
-  {id:'demidov',title:'პრინც ელიმ დემიდოვის ბინა',name:'Demidov Shelter',top:9,span:34,icon:'M3 20h18M5 19V8l4 2V6l4 2v11M13 14h6v5M10 7V2l9 2-9 2'},
-  {id:'reserve',title:'ლაგოდეხის ნაკრძალის ვიზიტორთა ცენტრი',name:'Lagodekhi Reserve Visitor Center',top:17,span:40,icon:'M3 20V9q9-12 18 0v11M7 20v-9q5-7 10 0v9M12 16v-3m0-3h.01'}
+  {id:'demidov',title:'პრინც ელიმ დემიდოვის ბინა',name:'Demidov Shelter',top:9,span:34,icon:'M3 20h18M5 19V8l4 2V6l4 2v11M13 14h6v5M10 7V2l9 2-9 2'}
 ];
 const svg=(d,c='')=>'<svg viewBox="0 0 24 24" aria-hidden="true" class="'+c+'"><path d="'+d+'"/></svg>';
 const crown=svg('M3 6l5 6 4-8 4 8 5-6-2 11H5L3 6ZM5 20h14');
@@ -32,31 +31,48 @@ function marker(){
 }
 
 // The 44px button is independent of the smaller icon and its feathered glow.
-// Shift only crowded markers, keeping one shared center for both layers.
+// Separate only overlapping markers continuously so they never jump near HUD controls.
 export function layout(list,width,height,obstacles){
-  const occupied=obstacles.slice();
+  const size=width<550?30:33,pad=24,active=[];
   for(const q of list){
     const el=q.el;
     const t=Math.max(0,Math.min(1,(q.spanPx-43)/44));
     q.markerAlpha=1-t*t*(3-2*t);
     el.style.opacity=q.markerAlpha;
-    el.hidden=!q.markerAlpha||!!q.occluded||!q.visible||q.ax<0||q.ax>width||q.ay<0||q.ay>height+20;
+    el.hidden=!q.markerAlpha||!!q.occluded||!q.visible||q.ax<-pad||q.ax>width+pad||q.ay<-pad||q.ay>height+pad;
     if(el.hidden)continue;
     const detail=Math.min(1,q.spanPx/120);
-    const size=width<550?30:33,base=q.ay-13-4*detail;
-    let winner,score=Infinity;
-    for(const [u,v] of [[0,0],[-.42,0],[.42,0],[-.8,0],[.8,0],[0,-.95],[-.76,-.78],[.76,-.78],[-1.35,0],[1.35,0],[0,-1.78],[-1.55,-1.08],[1.55,-1.08],[-1,-1.8],[1,-1.8]]){
-      const x=Math.min(width-22,Math.max(22,q.ax+u*size)),y=Math.min(height-23,Math.max(23,base+v*size));
-      let bad=Math.hypot(x-q.ax,y-base);
-      if((x>width-79&&y<234)||(x<282&&y<76)||(x<104&&y<124))bad+=160;
-      for(const [a,b,r] of occupied)bad+=Math.max(0,size*.5+r-Math.hypot(a-x,b-y))*9;
-      if(bad<score){winner=[x,y];score=bad}
-      if(!bad)break;
+    const ax=q.ax,ay=q.ay-13-4*detail;
+    active.push({q,detail,ax,ay,x:ax,y:ay});
+  }
+  const minGap=size*.92;
+  for(let iter=0;iter<10;iter++){
+    for(let i=0;i<active.length;i++){
+      const a=active[i];
+      for(const [ox,oy,r] of obstacles){
+        const dx=a.x-ox,dy=a.y-oy,d=Math.hypot(dx,dy),need=size*.5+r;
+        if(d<need){
+          const push=need-d;
+          const nx=d>.001?dx/d:Math.cos(i*2.1),ny=d>.001?dy/d:Math.sin(i*2.1);
+          a.x+=nx*push;a.y+=ny*push;
+        }
+      }
+      for(let j=i+1;j<active.length;j++){
+        const b=active[j];
+        const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+        if(d<minGap){
+          const push=(minGap-d)*.5;
+          const nx=d>.001?dx/d:Math.cos((i+j)*1.7),ny=d>.001?dy/d:Math.sin((i+j)*1.7);
+          a.x-=nx*push;a.y-=ny*push;
+          b.x+=nx*push;b.y+=ny*push;
+        }
+      }
     }
-    const [x,y]=winner;occupied.push([x,y,size*.5]);
+  }
+  for(const {q,detail,x,y} of active){
     q.orbX=x;q.orbY=y;q.diameter=36+6*detail;
-    el.style.transform='translate3d('+(x-22)+'px,'+(y-22)+'px,0)';
-    el.style.setProperty('--glyph',(17+3*detail)+'px');
+    q.el.style.transform='translate3d('+(x-22)+'px,'+(y-22)+'px,0)';
+    q.el.style.setProperty('--glyph',(17+3*detail)+'px');
   }
 }
 function makeCard(){
@@ -64,7 +80,6 @@ function makeCard(){
   el.id='quest-card';el.hidden=true;el.setAttribute('aria-labelledby','quest-name');
   el.innerHTML=`
     <div class="quest-head">
-      <div class="quest-icon"></div>
       <div class="quest-titles"><h2 id="quest-name"></h2><p class="q-english" lang="en"></p></div>
       <button class="q-close" type="button" aria-label="დახურვა">${svg('M6 6l12 12M6 18 18 6')}</button>
     </div>
@@ -99,14 +114,16 @@ export function createQuests(map,area,region,data,motion,resetBase){
   }
   function route(visible){
     showing=visible;
+    area.activeTrailId=visible&&selected?selected.index:-1;
     for(const id of ['trail-line','trail-halo','trailhead'])map.setLayoutProperty(id,'visibility',visible?'visible':'none');
     routeButton.innerHTML=routeIcon+(visible?'ბილიკის დამალვა':'ბილიკის ჩვენება');
     routeButton.setAttribute('aria-pressed',String(visible));
     if(visible)setSource(selected.trail);
+    map.triggerRepaint?.();
   }
-  function hide(){
+  function hide(keepView=false){
     if(!selected)return;
-    serial++;recording.stop();unpin();selected.el.setAttribute('aria-expanded','false');
+    serial++;recording.stop();unpin(!keepView);selected.el.setAttribute('aria-expanded','false');
     route(false);setSource(original);
     selected=null;card.hidden=true;
     map.setPaintProperty('trail-line','line-color','#dcfa91');
@@ -121,67 +138,31 @@ export function createQuests(map,area,region,data,motion,resetBase){
     check.setAttribute('aria-pressed',String(!!q.date));
   }
   const neutral={top:0,left:0,bottom:0,right:0};
-  function unpin(){
+  function unpin(resetPadding=true){
     cancelAlignment();
-    area.flight=null;
+    area.cancelFlight?.();
     map.setCenterClampedToGround(true);
-    if(map.getPadding().bottom||map.getPadding().left)map.jumpTo({padding:neutral});
+    if(resetPadding&&(map.getPadding().bottom||map.getPadding().left))map.jumpTo({padding:neutral});
   }
   function visit(q){
     cancelAlignment();
     const token=++serial;
-    map.stop();
     const space=Math.min(stage.clientWidth*.73,Math.max(128,(stage.clientHeight-card.offsetHeight)*.75),425);
     const units=maplibregl.MercatorCoordinate.fromLngLat(q.ll).meterInMercatorCoordinateUnits();
     const zoom=Math.min(19,Math.log2(space/(512*q.span*units)));
     const wide=innerHeight<490&&innerWidth>600;
     const padding={...neutral,left:wide?card.offsetWidth:0,bottom:wide?0:Math.round(Math.min(card.offsetHeight*.86,stage.clientHeight*.38))};
     const target={center:q.ll,zoom,pitch:q.index===0?37:43,bearing:q.index===1?-8:17,padding};
-    // Keep the optical center on the exact DEM sample. An offset center can
-    // fall onto a different ridge and displace the camera by hundreds of metres.
-    map.setCenterClampedToGround(false);
-    const startZoom=map.getZoom(),startPitch=map.getPitch(),startElevation=map.getCameraTargetElevation();
     const elevation=q.elevation*area.exaggeration;
-    // Terrain tiles may lag the flight. Follow MapLibre's own easing progress
-    // with the known DEM height, including the final high-zoom frames.
-    const pad=wide?'left':'bottom',from=map.getPadding()[pad],delta=padding[pad]-from;
-    if(delta>1)area.flight=tr=>{
-      const t=Math.min(1,Math.max(0,(tr.padding[pad]-from)/delta));
-      const h=1-(1-t)**3;
-      return {elevation:startElevation+(elevation-startElevation)*h,
-        pitch:startPitch+(target.pitch-startPitch)*t,zoom:startZoom+(zoom-startZoom)*t};
-    };
-    const align=()=>{
-      area.flight=null;
-      if(token!==serial||selected!==q||showing)return;
-      map.jumpTo({...target,elevation});
-      map.setCenterClampedToGround(true);
-    };
-    // A coarse DEM may trigger MapLibre's camera collision correction while
-    // approaching a gorge. Realign once after the ground under the site loads.
-    // Never override a manual pan, zoom, or rotation.
-    const interrupt=e=>{if(e.originalEvent)cancelAlignment()};
-    const settled=()=>{
-      if(token!==serial||map.isMoving()||selected!==q||showing)return;
-      const ground=map.queryTerrainElevation(q.ll);
-      if(ground==null||Math.abs(ground-elevation)>2)return;
-      cancelAlignment();
-      if(Math.abs(map.getZoom()-zoom)>.2||Math.abs(map.getPitch()-target.pitch)>4)align();
-    };
-    const timeout=setTimeout(()=>cancelAlignment(),10000);
-    cancelAlignment=()=>{
-      clearTimeout(timeout);map.off('groundready',settled);map.off('movestart',interrupt);
-      cancelAlignment=()=>{};
-    };
-    map.on('movestart',interrupt);map.on('groundready',settled);
-    if(motion.matches){align();return}
-    map.once('moveend',()=>{
-      area.flight=null;
-      if(token===serial&&selected===q&&!showing&&map.getCenter().distanceTo(maplibregl.LngLat.convert(q.ll))<3)
-        requestAnimationFrame(align);
-      else map.setCenterClampedToGround(true);
-    });
-    map.easeTo({...target,duration:1140});
+    const duration=motion.matches?0:1050;
+    if(area.flyTo){
+      area.flyTo(target,elevation,duration);
+      return;
+    }
+    map.stop();
+    map.setCenterClampedToGround(false);
+    map.jumpTo({...target,elevation});
+    map.setCenterClampedToGround(true);
   }
   function trailView(q){
     serial++;unpin();
@@ -192,16 +173,16 @@ export function createQuests(map,area,region,data,motion,resetBase){
     map.fitBounds(box,{padding,pitch:0,bearing:0,linear:true,duration:motion.matches?0:800,maxZoom:15});
   }
   function open(q){
-    hide();resetBase();selected=q;recording.show(q.id,q,()=>{serial++;cancelAlignment();area.flight=null;route(false)});
+    area.warmLandmark?.(q.ll);
+    hide(true);resetBase();selected=q;recording.show(q.id,q,()=>{serial++;cancelAlignment();area.cancelFlight?.();route(false)});
     q.el.setAttribute('aria-expanded','true');
     card.hidden=false;
-    $('.quest-icon').innerHTML=svg(q.icon);
     $('#quest-name').textContent=q.title;
     $('.q-english').textContent=q.name;
     $('#q-height').textContent=Math.round(q.elevation)+' მ';
     $('#q-length').textContent=q.km.toLocaleString('ka-GE')+' კმ';
-    note.hidden=q.index!==4;
-    note.textContent=q.index===4?'ქალაქიდან გზა ნაკრძალის შესასვლელამდე მიდის. მოდელი შესასვლელიდან დაახლოებით 850 მ-შია.':'';
+    note.hidden=true;
+    note.textContent='';
     map.setPaintProperty('trail-line','line-color','#ebbdff');
     route(false);state(q);visit(q);
   }
@@ -210,6 +191,7 @@ export function createQuests(map,area,region,data,motion,resetBase){
     try{q.date=Number(localStorage.getItem(q.key))||0}catch{q.date=0}
     q.el=marker();stage.append(q.el);state(q);
     q.open=()=>open(q);
+    q.el.addEventListener('pointerenter',()=>area.warmLandmark?.(q.ll),{passive:true});
     q.el.onclick=q.open;
   }
   check.onclick=()=>{

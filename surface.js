@@ -52,24 +52,32 @@ export function terrainSurface(map,origin){
   const index=new DataTexture(rows,GRID,GRID,RGBAFormat,FloatType);
   index.needsUpdate=atlas.needsUpdate=true;
   const uniforms={elevationTiles:{value:atlas},elevationIndex:{value:index},grid:{value:grid}};
-  let slots=new Map(),last=null,dirty=true;
+  let slots=new Map(),last=null,dirty=true,lastLevel=-1;
   const invalidate=e=>{if(e.sourceId==='relief')dirty=true};
   map.on?.('sourcedata',invalidate);
   function update(matrix){
     if(!dirty&&last===matrix)return;
-    last=matrix;dirty=false;
+    last=matrix;
     const terrain=map.terrain,tm=terrain?.tileManager;
     if(!tm?.getRenderableTiles||!tm.getSourceTile||terrain.meshSize!==SIZE)return;
-    const tiles=tm.getRenderableTiles().map(t=>t.tileID).sort((a,b)=>b.canonical.z-a.canonical.z);
-    const level=tiles[0]?.canonical.z;
-    if(level==null){grid.z=0;return}
+    const rawTiles=tm.getRenderableTiles();
+    let level=-1;
+    for(let i=0;i<rawTiles.length;i++){
+      const z=rawTiles[i].tileID.canonical.z;
+      if(z>level)level=z;
+    }
+    if(level<0){dirty=false;grid.z=0;return}
     const factor=2**level,mid=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
     const x0=Math.floor(mid.x*factor)-GRID/2,y0=Math.floor(mid.y*factor)-GRID/2;
-    const changed=x0!==gridOriginX||y0!==gridOriginY||grid.z!==factor*unit;
-    gridOriginX=x0;gridOriginY=y0;
+    const changed=x0!==gridOriginX||y0!==gridOriginY||level!==lastLevel||grid.z!==factor*unit;
+    if(!dirty&&!changed)return;
+    dirty=false;
+    const tiles=rawTiles.map(t=>t.tileID).sort((a,b)=>b.canonical.z-a.canonical.z);
+    gridOriginX=x0;gridOriginY=y0;lastLevel=level;
     grid.set((x0/factor-origin.x)/unit,(y0/factor-origin.y)/unit,factor*unit,
       terrain.exaggeration*mid.meterInMercatorCoordinateUnits()/unit);
-    const next=new Map(),vacant=new Set(Array.from({length:LIMIT},(_,i)=>i));
+    const next=new Map(),vacant=new Set();
+    for(let i=0;i<LIMIT;i++)vacant.add(i);
     const pending=[];
     for(const tile of tiles){
       const src=tm.getSourceTile(tile,true);
@@ -81,12 +89,14 @@ export function terrainSurface(map,origin){
         next.set(tile.key,prev);vacant.delete(prev.layer);
       }else pending.push({tile,src});
     }
-    let uploaded=false;
+    let uploaded=0;
+    const limit=typeof map.getZoom==='function'?(map.isEasing?.()?3:6):pending.length;
     for(const {tile,src} of pending){
       if(!vacant.size)break;
+      if(uploaded>=limit){dirty=true;break}
       const layer=vacant.values().next().value;vacant.delete(layer);
       tileHeights(values,layer*DIM*DIM,tile,src);
-      atlas.addLayerUpdate(layer);uploaded=true;
+      atlas.addLayerUpdate(layer);uploaded++;
       next.set(tile.key,{layer,dem:src.dem,tile});
     }
     if(!uploaded&&!changed&&next.size===slots.size)return;

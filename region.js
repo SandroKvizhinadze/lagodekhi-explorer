@@ -1,3 +1,5 @@
+import {heightAt} from './world-data.js?v=41';
+
 // Latitude buckets keep membership tests local even for long OSM boundary rings.
 export function municipality(region){
   const ring=region.boundary.geometry.coordinates[0],bins=new Map(),edges=[];
@@ -41,13 +43,31 @@ export function terrainCache(map,origin,area){
   const coords=(x,y)=>new maplibregl.MercatorCoordinate(origin.x+x*unit,origin.y+y*unit).toLngLat();
   const cache=new Map();
   // MapLibre already includes terrain exaggeration in its elevation queries.
-  function elevation(x,y){
-    const ix=Math.round(x/3),iy=Math.round(y/3),key=ix*65536+iy;
+  // Use bilinear interpolation on a 4 m grid and fall back to cached world DEM
+  // while tiles load so moving objects never stair-step or drop to z=0.
+  function sampleNode(ix,iy){
+    const key=ix*65536+iy;
     if(cache.has(key))return cache.get(key);
-    const p=coords(3*ix,3*iy);
-    const h=(map.queryTerrainElevation(p)||0)*maplibregl.MercatorCoordinate.fromLngLat(p).meterInMercatorCoordinateUnits()/unit;
-    if(cache.size>48000)cache.clear();
-    cache.set(key,h);return h;
+    const p=coords(4*ix,4*iy);
+    const raw=map.queryTerrainElevation(p);
+    if(raw!=null&&Number.isFinite(raw)){
+      const h=raw*maplibregl.MercatorCoordinate.fromLngLat(p).meterInMercatorCoordinateUnits()/unit;
+      if(cache.size>48000)cache.clear();
+      cache.set(key,h);return h;
+    }
+    if(area.world){
+      const w=heightAt(area.world,4*ix,4*iy);
+      if(Number.isFinite(w))return w*(area.exaggeration||1.9);
+    }
+    return 0;
+  }
+  function elevation(x,y){
+    const gx=x*.25,gy=y*.25;
+    const ix=Math.floor(gx),iy=Math.floor(gy);
+    const fx=gx-ix,fy=gy-iy;
+    const h00=sampleNode(ix,iy),h10=sampleNode(ix+1,iy);
+    const h01=sampleNode(ix,iy+1),h11=sampleNode(ix+1,iy+1);
+    return (h00*(1-fx)+h10*fx)*(1-fy)+(h01*(1-fx)+h11*fx)*fy;
   }
   let timeout;
   function refresh(e){

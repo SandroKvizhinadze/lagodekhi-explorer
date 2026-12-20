@@ -6,263 +6,675 @@
 }
 :root {
   color-scheme: dark;
-  --base: #121617;
-  --panel: #181d1e;
-  --tile: #212628;
-  --line: #353d3c;
-  --text: #f2f5ed;
-  --muted: #afb9b3;
+  --base: #0d1316;
+  --panel: #11181bf7;
+  --surface: #182225;
+  --surface-hi: #212e32;
+  --line: #2a3738;
+  --line-strong: #3e5252;
+  --text: #f2f5ee;
+  --muted: #98a8a3;
   --lime: #b5ed54;
+  --lime-hi: #cbf877;
+  --lime-ink: #111a06;
   --water: #72ddd3;
+  --orchid: #d8a6ff;
+  --orchid-ink: #1c0f29;
   font-family: Georgian, "Segoe UI", system-ui, sans-serif;
   font-weight: 600;
   background: var(--base);
   color: var(--text);
 }
 * { box-sizing: border-box; }
-body { margin: 0; }
-button { font: inherit; cursor: pointer; }
-button:disabled { opacity: .48; cursor: default; }
-button:focus-visible, a:focus-visible { outline: 2px solid var(--water); outline-offset: 3px; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+button { font: inherit; cursor: pointer; border-radius: 0; }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--lime); outline-offset: -2px; }
 button, a { -webkit-tap-highlight-color: transparent; }
-svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+[hidden] { display: none !important; }
+h1, h2, p { margin: 0; }
 
-.explorer { height: 100dvh; min-height: 410px; display: grid; grid-template-columns: minmax(290px, 330px) 1fr; }
-.map-stage { grid-column: 2; grid-row: 1; position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #111416; }
+/* Full-bleed edge-to-edge map viewport */
+.explorer { position: relative; height: 100dvh; min-height: 360px; width: 100%; overflow: hidden; }
+.map-stage { position: absolute; inset: 0; min-width: 0; min-height: 0; overflow: hidden; background: var(--base); touch-action: none; }
 .map { position: absolute; inset: 0; }
-.map-stage { touch-action: none; }
-.info {
-  grid-column: 1;
-  grid-row: 1;
+.info { display: contents; }
+
+/* Single sharp Strava-style recenter button on the right edge */
+.map-tools {
+  position: absolute;
+  z-index: 4;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
   display: flex;
   flex-direction: column;
-  gap: 26px;
-  padding: 29px 22px 22px;
-  border-right: 1px solid var(--line);
-  background: var(--panel);
-  overflow: auto;
 }
-.brand { display: flex; gap: 10px; align-items: center; min-height: 34px; font-size: .9rem; white-space: nowrap; }
-.brand-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; color: #1c2610; background: var(--lime); border-radius: 11px; }
-.brand-icon svg { width: 22px; height: 22px; }
-.map-heading { padding: 15px 0 4px; }
-h1, h2, p { margin: 0; }
-h1 { font-size: clamp(2rem, 3.1vw, 3rem); line-height: 1.15; letter-spacing: -.055em; }
-.map-heading p { color: var(--muted); font-size: .955rem; line-height: 1.5; margin-top: 9px; }
+.map-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 4px 16px #00000066;
+  transition: background .12s ease, border-color .12s ease, color .12s ease;
+}
+.map-button:hover:not(:disabled) {
+  background: var(--surface-hi);
+  border-color: var(--lime);
+  color: var(--lime);
+}
+.map-button:active:not(:disabled) {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: var(--lime-ink);
+}
+.map-button svg { width: 20px; height: 20px; }
+
+/* Sharp rectangular status banner */
+.map-status {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: min(88%, 420px);
+  text-align: center;
+  color: var(--muted);
+  border: 1px solid var(--line-strong);
+  border-top: 2px solid var(--lime);
+  border-radius: 0;
+  padding: 14px 20px;
+  background: var(--panel);
+  font-size: .88rem;
+}
+
+/* Sharp rectangular MapLibre native controls & town label */
+.maplibregl-ctrl-group {
+  border-radius: 0 !important;
+  background: var(--panel) !important;
+  border: 1px solid var(--line-strong) !important;
+  box-shadow: 0 4px 14px #00000066 !important;
+}
+.maplibregl-ctrl-group button {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+.maplibregl-ctrl-group button:hover {
+  background: var(--surface-hi) !important;
+}
+.maplibregl-ctrl-compass .maplibregl-ctrl-icon {
+  filter: invert(1) brightness(1.1);
+}
+.maplibregl-ctrl-attrib {
+  border-radius: 0 !important;
+  background: #11181be8 !important;
+  color: #aebcb6 !important;
+  border: 1px solid var(--line) !important;
+  font-size: 11px !important;
+}
+.maplibregl-ctrl-attrib a { color: #dce6e0 !important; }
+.maplibregl-ctrl-attrib-button { filter: invert(1); border-radius: 0 !important; }
+.maplibregl-ctrl-scale {
+  border-radius: 0 !important;
+  background: #11181be0 !important;
+  border-color: #9bb0a7 !important;
+  color: #e4ece3 !important;
+  font-variant-numeric: tabular-nums;
+}
+.place-tag {
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  padding: 0;
+  height: 32px;
+  white-space: nowrap;
+  background: #0e1616f2;
+  color: var(--text);
+  border: 1px solid #6b8059;
+  border-left: 3px solid var(--lime);
+  border-radius: 0;
+  box-shadow: 0 3px 12px #00000080;
+  font-size: .76rem;
+  letter-spacing: .01em;
+  transition: border-color .14s ease, background .14s ease, box-shadow .14s ease;
+}
+.place-tag .place-logo {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 30px;
+  flex: none;
+  color: var(--lime);
+}
+.place-tag .place-logo svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.9;
+}
+.place-tag .place-name {
+  display: inline-block;
+  max-width: 0;
+  opacity: 0;
+  padding: 0;
+  overflow: hidden;
+  transition: max-width .24s ease, opacity .18s ease, padding .2s ease;
+}
+.place-tag.is-open .place-name {
+  max-width: 140px;
+  opacity: 1;
+  padding: 0 10px 0 3px;
+}
+.place-tag.is-open {
+  border-color: var(--lime);
+  background: #101b18f5;
+}
+.place-tag:hover {
+  border-color: var(--lime);
+  background: #16221ff5;
+  box-shadow: 0 4px 16px #00000099;
+}
+@media (prefers-reduced-motion: reduce) {
+  .place-tag, .place-tag .place-name { transition: none; }
+}
+
+/* ==========================================================================
+   3D Landmark ? Markers (preserved crisp visibility & touch target)
+   ========================================================================== */
+.quest-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 44px;
+  height: 44px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+  touch-action: manipulation;
+  color: #FAF5FF;
+}
+.quest-marker:focus-visible,
+.quest-marker:hover,
+.quest-marker[aria-expanded=true] { z-index: 3; }
+.quest-marker svg {
+  pointer-events: none;
+  width: var(--glyph);
+  height: var(--glyph);
+  stroke: currentColor;
+  stroke-width: 2.35;
+  fill: none;
+  filter: drop-shadow(0 1px 2.2px #240644eb) drop-shadow(0 0 5px #6d28d9bd);
+}
+.quest-marker:is(:hover, :focus-visible) svg { filter: drop-shadow(0 0 2px #fff8); }
+.q-won, .conquered .q-locked { display: none; }
+.conquered .q-won { display: block; }
+
+.quest-marker.mystery-marker { color: #fff8d6; }
+.mystery-marker::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffc443bd 0%, #ffc1375e 35%, #ffa31c00 71%);
+  pointer-events: none;
+}
+.mystery-marker svg {
+  filter: drop-shadow(0 .8px 1.25px #603009bd);
+  animation: glimmer 5.4s ease-in-out infinite;
+}
+@keyframes glimmer {
+  0%, 100% { transform: translateY(-1px); }
+  50% { transform: translateY(1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mystery-marker svg { animation: none; }
+}
+
+/* ==========================================================================
+   STRAVA-STYLE SHARP FULL-WIDTH BOTTOM DOCK (#trail-card & #quest-card)
+   Edge-to-edge bottom space, razor-sharp 0px corners, bold athletic buttons
+   ========================================================================== */
+.trail-card,
+#quest-card {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  transform: none;
+  border-radius: 0;
+  border: 0;
+  border-top: 2px solid var(--lime);
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 -10px 34px #00000088;
+  color: var(--text);
+  padding: 14px max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+/* --- Ninoskhevi Waterfall Bottom Dock (#trail-card) --- */
 .trail-card {
   display: grid;
-  grid-template-columns: 43px minmax(0,1fr);
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 10px;
+}
+.trail-details {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.trail-details h2 {
+  font-size: 1.02rem;
+  line-height: 1.25;
+  letter-spacing: -.01em;
+}
+.trail-details p {
+  color: var(--muted);
+  font-size: .82rem;
+  line-height: 1.3;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Full-width sharp button row on desktop (>= 680px): 3 equal columns spanning entire bottom */
+.choices {
+  grid-column: 1 / 3;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.trail-card .story {
+  grid-column: 3 / 4;
+  --sound: var(--lime);
+  margin: 0;
+}
+.focus-button {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--lime);
+  border-radius: 0;
+  color: var(--lime-ink);
+  background: var(--lime);
+  font-size: .88rem;
+  letter-spacing: .01em;
+  transition: background .12s ease, border-color .12s ease, color .12s ease;
+}
+.focus-button:hover:not(:disabled) {
+  background: var(--lime-hi);
+  border-color: var(--lime-hi);
+}
+#cancel {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+#cancel:hover:not(:disabled) {
+  background: var(--surface-hi);
+  border-color: var(--text);
+}
+
+/* --- Mountain Landmarks Bottom Dock (#quest-card) --- */
+#quest-card {
+  max-height: min(62dvh, 420px);
+  overflow: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  column-gap: 8px;
+  row-gap: 10px;
+  border-top: 2px solid var(--lime);
+}
+.quest-head {
+  grid-column: 1 / -1;
+  display: flex;
   align-items: center;
   gap: 12px;
+}
+.quest-titles { flex: 1; min-width: 0; }
+#quest-name { font-size: 1.02rem; line-height: 1.28; }
+.q-english {
+  font: 500 .78rem/1.25 "Segoe UI", system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.q-close {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  color: var(--text);
+  transition: background .12s ease, border-color .12s ease;
+}
+.q-close:hover {
+  background: var(--surface-hi);
+  border-color: var(--lime);
+  color: var(--lime);
+}
+
+/* Strava-style segmented telemetry/stats strip with hairline vertical dividers */
+.q-stats,
+.q-stats span,
+.q-wall,
+.q-wall-title,
+.q-actions,
+#quest-card .q-actions button {
+  display: flex;
+  align-items: center;
+}
+.q-stats {
+  grid-column: 1 / 3;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border: 1px solid var(--line);
-  border-radius: 19px;
-  background: var(--tile);
-  padding: 13px;
+  background: #0d1416;
+  font: 600 .84rem/1.2 "Segoe UI", Georgian, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
 }
-.trail-icon { border-radius: 13px; background: #223633; color: var(--water); padding: 10px; aspect-ratio: 1; }
-.trail-details h2 { font-size: .96rem; line-height: 1.35; }
-.trail-details p { color: var(--muted); font-size: .84rem; line-height: 1.35; margin-top: 5px; }
-.focus-button { grid-column: 1/-1; width: 100%; min-height: 46px; border: 1px solid transparent; border-radius: 12px; color: #152009; background: var(--lime); font-size: .9rem; }
-.focus-button:hover:not(:disabled) { background: #c8fb70; }
-.legend { display: grid; gap: 12px; font-size: .81rem; color: var(--muted); }
-.legend span { display: flex; gap: 10px; align-items: center; }
-.legend i { display: inline-block; flex: 0 0 21px; border-radius: 2px; }
-.legend-boundary { border-top: 2px solid #a8d650; }
-.legend-trail { border-top: 3px dashed #dcfa91; }
-
-.map-tools { position: absolute; z-index: 2; display: grid; gap: 7px; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); }
-.map-button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--text); border: 1px solid var(--line); background: #1c2324; box-shadow: 0 4px 12px #0005; }
-.map-button:hover:not(:disabled) { color: var(--lime); border-color: #829c52; }
-.map-button svg { width: 21px; height: 21px; }
-.map-status { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%,-50%); width: max-content; max-width: min(86%,420px); text-align: center; color: var(--muted); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; background: var(--panel); font-size: .9rem; }
-.map-status[hidden] { display: none; }
-.maplibregl-ctrl-attrib { background: #1b2122ed !important; color: #c9d3cb !important; }
-.maplibregl-ctrl-attrib a { color: #e0e8df !important; }
-.maplibregl-ctrl-attrib-button { filter: invert(1); }
-.maplibregl-ctrl-scale { background: #151a1acc !important; border-color: #a7b6ad !important; color: #e4ece3 !important; }
-.place-tag { padding: 4px 8px; white-space: nowrap; background: #111917e8; color: #e3e9df; border: 1px solid #56634e; border-radius: 7px; font-size: .78rem; pointer-events: none; }
-
-@media (max-width: 780px) {
-  .explorer { display: block; position: relative; min-height: 480px; }
-  .map-stage { position: absolute; inset: 0; }
-  .info { display: contents; }
-  .brand { position: absolute; top: max(14px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); z-index: 3; border: 1px solid var(--line); background: #191e1fee; padding: 7px 11px 7px 7px; border-radius: 15px; box-shadow: 0 3px 14px #0006; }
-  .brand-icon { width: 29px; height: 29px; flex-basis: 29px; border-radius: 9px; }
-  .brand-icon svg { width: 19px; height: 19px; }
-  .map-heading { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
-  .trail-card { position: absolute; z-index: 3; bottom: max(32px, calc(env(safe-area-inset-bottom) + 25px)); left: 12px; right: 12px; background: #1b2223f2; padding: 10px; gap: 9px; box-shadow: 0 10px 28px #0008; }
-  .trail-card .focus-button { min-height: 43px; }
-  .legend { display: none; }
-  .map-tools { right: 11px; }
-  .maplibregl-ctrl-bottom-left { bottom: max(151px, calc(env(safe-area-inset-bottom) + 144px)); }
+.q-stats span {
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 8px;
+  min-width: 0;
 }
-@media (max-height: 500px) and (orientation: landscape) and (max-width: 900px) {
-  .explorer { display: grid; grid-template-columns: 230px 1fr; min-height: 0; }
-  .map-stage { position: relative; }
-  .info { display: flex; gap: 12px; padding: 12px; }
-  .brand, .trail-card { position: static; }
-  .brand { padding: 0; box-shadow: none; border: 0; background: transparent; white-space: normal; }
-  .map-heading, .legend { display: none; }
-  .maplibregl-ctrl-bottom-left { bottom: 0; }
+.q-stats span + span {
+  border-left: 1px solid var(--line);
+}
+.q-stats b { font-weight: 600; }
+.q-stats svg,
+.q-wall-title svg,
+.q-actions svg { height: 16px; width: 16px; flex: none; }
+.q-stats svg { color: var(--lime); }
+.q-stats span:first-child {
+  background: #162118;
+  color: var(--lime);
+  border-radius: 0;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  font-size: .74rem;
+}
+.q-stats span:first-child svg { color: var(--lime); }
+
+/* Conqueror wall bar paired beside stats on desktop, full width on mobile */
+.q-wall {
+  grid-column: 3 / 4;
+  position: relative;
+  gap: 10px;
+  border-radius: 0;
+  padding: 8px 12px;
+  min-height: 42px;
+  background: #141d1f;
+  border: 1px solid var(--line);
+}
+.q-wall-title { gap: 7px; font-size: .78rem; color: var(--muted); }
+.q-avatars { display: flex; margin-left: 6px; filter: blur(2.2px); opacity: .82; }
+.q-avatars i {
+  --j: #6b8f4e;
+  width: 22px;
+  height: 22px;
+  margin-left: -6px;
+  border-radius: 0;
+  border: 1px solid #0d1316;
+  background: radial-gradient(circle at 50% 38%, #ffe1bb 22%, transparent 24%), radial-gradient(ellipse at 50% 113%, var(--j) 46%, transparent 49%), #374744;
+}
+.q-avatars i:nth-child(2) { --j: #339997; background-color: #2f5c49; }
+.q-avatars i:nth-child(3) { --j: #9bc456; background-color: #46543d; }
+.won .q-avatars { filter: none; opacity: 1; }
+.won .q-avatars i:not(:first-child) { display: none; }
+.won .q-wall-title { color: var(--lime); }
+.won .q-wall { background: #182616; border-color: #6f9c37; }
+.q-note { grid-column: 1 / -1; font-size: .78rem; color: var(--muted); line-height: 1.4; }
+
+/* Full-width sharp rectangular bottom action bar */
+.q-actions {
+  grid-column: 1 / 3;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.q-actions button {
+  gap: 7px;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  line-height: 1.25;
+  border-radius: 0;
+  border: 1px solid transparent;
+  font-size: .85rem;
+  padding: 10px 12px;
+  transition: background .12s ease, border-color .12s ease, color .12s ease;
+}
+.q-route {
+  color: var(--lime-ink);
+  background: var(--lime);
+  border-color: var(--lime);
+}
+.q-route:hover { background: var(--lime-hi); border-color: var(--lime-hi); }
+#quest-card .q-check {
+  color: var(--text);
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+#quest-card .q-check:hover {
+  background: var(--surface-hi);
+  border-color: var(--lime);
+  color: var(--lime);
+}
+.q-route[aria-pressed=true] {
+  background: #243618;
+  color: var(--lime);
+  border-color: var(--lime);
 }
 
-@media (max-height: 500px) and (orientation: landscape) and (max-width: 599px) {
-  .explorer { display: block; }
-  .map-stage { position: absolute; }
-  .info { display: contents; }
-  .brand {
-    position: absolute;
-    top: 9px;
-    left: 9px;
-    border: 1px solid var(--line);
-    background: #191e1fee;
-    padding: 5px 9px 5px 5px;
+/* ==========================================================================
+   STORY BUTTON & SHARP STRAVA AUDIO NARRATOR STRIP
+   ========================================================================== */
+.story {
+  grid-column: 3 / 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+  margin: 0;
+  --sound: var(--lime);
+}
+.story button {
+  min-height: 48px;
+  border-radius: 0;
+  border: 1px solid color-mix(in srgb, var(--sound) 55%, var(--line));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: .85rem;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--sound) 11%, var(--surface));
+  color: var(--sound);
+  transition: background .12s ease, border-color .12s ease, color .12s ease;
+}
+.story button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sound) 22%, var(--surface));
+  border-color: var(--sound);
+}
+.story svg { width: 18px; height: 18px; flex: none; }
+.story .listen { flex: 1; min-width: 0; }
+.story .replace { width: 48px; padding: 0; }
+.story small { width: 100%; color: var(--muted); font-size: .78rem; text-align: center; padding-top: 2px; }
+
+/* Listening state: full-width sharp audio telemetry bar */
+.listening .q-actions,
+.listening .q-wall,
+.listening .q-stats,
+.listening .q-note,
+.listening .choices,
+.listening .story .replace { display: none !important; }
+.listening .story { grid-column: 1 / -1 !important; margin: 0; }
+
+.story .narrator {
+  width: 100%;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--sound);
+  border-radius: 0;
+  background: #0b1114;
+  padding: 8px 10px;
+}
+.narrator button {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  gap: 2px;
+  border-radius: 0;
+}
+.narrator button:hover {
+  border-color: var(--sound);
+  background: var(--surface-hi);
+}
+.narrator .voice-toggle {
+  background: var(--sound);
+  border-color: var(--sound);
+  color: var(--lime-ink);
+  width: 46px;
+  min-width: 46px;
+  height: 46px;
+  border-radius: 0;
+}
+.narrator .voice-toggle:hover {
+  background: var(--lime-hi);
+  border-color: var(--lime-hi);
+}
+.narrator .voice-toggle svg { fill: currentColor; stroke: none; width: 20px; height: 20px; }
+.record { min-width: 48px; flex: 1; }
+.waveform { height: 28px; position: relative; pointer-events: none; user-select: none; }
+.waveform svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #5e726e55; stroke: none; }
+.waveform svg + svg { fill: var(--sound); clip-path: inset(0 calc(100% - var(--progress)) 0 0); }
+.timings {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 3px;
+  font: 600 11px/1.2 "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.timings time:first-child { color: var(--sound); }
+.narrator .turn {
+  color: var(--muted);
+  flex-direction: column;
+  font: 600 10px/1 "Segoe UI", system-ui, sans-serif;
+  min-width: 46px;
+}
+.narrator .turn svg { height: 18px; width: 18px; }
+.narrator .turn[aria-pressed=true] {
+  color: var(--sound);
+  border-color: color-mix(in srgb, var(--sound) 65%, var(--line));
+  background: color-mix(in srgb, var(--sound) 12%, var(--surface));
+}
+.narrator .voice-close {
+  min-width: 44px;
+  color: var(--text);
+}
+
+/* ==========================================================================
+   MOBILE RESPONSIVE (< 680px): Full-width edge-to-edge sharp athletic rows
+   ========================================================================== */
+@media (max-width: 680px) {
+  .map-tools {
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+  }
+  .trail-card,
+  #quest-card {
+    padding: 12px max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    row-gap: 8px;
   }
   .trail-card {
-    position: absolute;
-    left: 9px;
-    right: 9px;
-    bottom: 25px;
-    grid-template-columns: 34px minmax(0,1fr) auto;
-    padding: 7px;
+    grid-template-columns: 1fr;
   }
-  .trail-icon { padding: 8px; }
-  .trail-details h2 { font-size: .78rem; }
-  .trail-details p { font-size: .7rem; }
-  .trail-card .focus-button { grid-column: auto; min-height: 38px; width: auto; padding: 5px 9px; font-size: .76rem; }
-  .maplibregl-ctrl-bottom-left { bottom: 88px; }
+  .trail-details { grid-column: 1 / -1; }
+  .choices { grid-column: 1 / -1; gap: 6px; }
+  .trail-card .story { grid-column: 1 / -1; }
+
+  #quest-card {
+    grid-template-columns: 1fr;
+    max-height: 70dvh;
+  }
+  .q-stats { grid-column: 1 / -1; }
+  .q-wall { grid-column: 1 / -1; min-height: 40px; padding: 7px 10px; }
+  .q-actions { grid-column: 1 / -1; gap: 6px; }
+  #quest-card .story { grid-column: 1 / -1; }
+
+  .focus-button,
+  .q-actions button,
+  .story button {
+    min-height: 48px;
+    font-size: .84rem;
+    padding: 10px 8px;
+  }
+  .story .narrator { gap: 8px; padding: 7px 8px; }
+  .narrator button { min-width: 40px; min-height: 42px; }
+  .narrator .voice-toggle { width: 42px; min-width: 42px; height: 42px; }
 }
 
-#audio{color:#b4e96b}
-#audio[aria-pressed=true]{color:#bac4be}
-#audio[aria-pressed=true] .waves,#audio:not([aria-pressed=true]) .mute{display:none}
-@media(max-height:420px){.map-button{height:36px;width:36px}}
-
-[hidden]{display:none!important}
-.explorer{display:block;position:relative}
-.map-stage{position:absolute;inset:0}
-.info{display:contents}
-.map-heading,.legend{display:none}
-.brand{position:absolute;top:max(14px,env(safe-area-inset-top));left:12px;z-index:3;border:1px solid #96d75e66;background:#101d1cef;padding:6px 13px 6px 7px;border-radius:24px;box-shadow:0 5px 18px #0004;pointer-events:none}
-.brand-icon{border-radius:50%}
-.trail-card{position:absolute;z-index:4;bottom:max(31px,calc(env(safe-area-inset-bottom) + 24px));left:50%;right:auto;transform:translateX(-50%);width:min(360px,94vw);background:#14211ff5;border:1px solid #83a89466;box-shadow:0 10px 30px #0008;grid-template-columns:43px 1fr;gap:10px}
-.choices{grid-column:1/-1;display:flex;gap:8px}
-.choices .focus-button{flex:1;min-height:40px;font-size:.84rem}
-#cancel{background:#253634;color:#eef9f3;border-color:#77958b66}
-#cancel:hover{background:#354b46}
-@media(max-height:480px){.trail-card{left:10px;transform:none;width:min(285px,47vw);padding:8px;bottom:25px}.trail-icon{display:none}.trail-details{grid-column:1/-1}}
-
-.place-tag{z-index:1;cursor:pointer;pointer-events:auto}
-.place-tag:hover{border-color:var(--lime)}
-#fps{position:absolute;top:max(72px,calc(env(safe-area-inset-top) + 67px));left:14px;z-index:3;padding:6px 10px;border:1px solid #77958b60;border-radius:10px;color:#c5d6d0;background:#0b151ae0;font:600 12px/1.25 monospace;font-variant-numeric:tabular-nums}
-#fps[aria-pressed=true]{color:var(--lime);border-color:#a5e56285}
-#fps[data-low=true]{color:#ffcc75}
-
-/* The soft light is one additive WebGL pass. Keep the glyph sharp and
-   retain the original finger target even on compact overview maps. */
-.quest-marker{
-  position:absolute;top:0;left:0;width:44px;height:44px;z-index:2;
-  display:grid;place-items:center;padding:0;border:0;background:transparent;
-  border-radius:50%;touch-action:manipulation;color:#FAF5FF;
-}
-.quest-marker:focus-visible,.quest-marker:hover,.quest-marker[aria-expanded=true]{z-index:3}
-.quest-marker svg{
-  pointer-events:none;width:var(--glyph);height:var(--glyph);
-  stroke:currentColor;stroke-width:2.35;fill:none;
-  filter:drop-shadow(0 .8px 1.25px #2c084caf);
-}
-.quest-marker:is(:hover,:focus-visible) svg{filter:drop-shadow(0 0 2px #fff8)}
-.q-won,.conquered .q-locked{display:none}
-.conquered .q-won{display:block}
-.map-tools{z-index:4}
-#quest-card{
-  --orchid:#e3b9ff;
-  position:absolute;z-index:5;bottom:max(29px,calc(env(safe-area-inset-bottom) + 24px));
-  left:50%;transform:translateX(-50%);width:min(385px,calc(100% - 22px));
-  max-height:calc(100dvh - 95px);overflow:auto;
-  display:grid;gap:11px;padding:15px;border:1px solid #b788e061;border-radius:21px;
-  background:radial-gradient(ellipse at 3% 0,#37264a94,transparent 64%),#111d20f7;
-  box-shadow:0 12px 36px #02040994,inset 0 1px 0 #fff1;color:#fff;
-}
-.quest-head{display:flex;align-items:center;gap:11px}
-.quest-titles{flex:1;min-width:0}
-#quest-name{font-size:.96rem;line-height:1.4}
-.q-english{font:500 .85rem/1.24 "Segoe UI",sans-serif;color:#c8c0d3;margin-top:3px}
-.quest-icon{flex:none;display:grid;place-items:center;width:43px;height:43px;background:#a955f521;color:var(--orchid);border-radius:14px;border:1px solid #c38bfc40}
-.quest-icon svg{width:26px;height:26px}
-.q-close{background:#ffffff0d;border:1px solid #ffffff18;border-radius:50%;width:32px;height:32px;color:#ece0f5;padding:6px;align-self:flex-start}
-.q-close:hover{background:#ffffff20}
-.q-stats,.q-stats span,.q-wall,.q-wall-title,.q-actions,#quest-card .q-actions button{display:flex;align-items:center}
-.q-stats{justify-content:space-between;gap:5px;font:600 .81rem/1.2 "Segoe UI",Georgian,sans-serif;color:#e9ede7}
-.q-stats span{gap:5px}
-.q-stats b{font-weight:600}
-.q-stats svg,.q-wall-title svg,.q-actions svg{height:17px;width:17px;flex:none}
-.q-stats svg{color:#c6b2cf}
-.q-stats span:first-child{background:#c084fc1c;color:#edc3ff;border-radius:20px;padding:4px 9px 5px}
-.q-stats span:first-child svg{color:#df97ff}
-.q-wall{position:relative;gap:13px;border-radius:12px;padding:8px 11px;min-height:46px;
-background:linear-gradient(100deg,#8756a221,#74587c12);border:1px solid #be8bdb26}
-.q-wall-title{gap:7px;font-size:.78rem;color:#e1d6eb}
-.q-avatars{display:flex;margin-left:7px;filter:blur(2.4px);opacity:.8}
-.q-avatars i{--j:#8b68b4;width:25px;height:25px;margin-left:-7px;border-radius:50%;border:1px solid #15131e;
-  background:radial-gradient(circle at 50% 38%,#ffe1bb 22%,transparent 24%),radial-gradient(ellipse at 50% 113%,var(--j) 46%,transparent 49%),#584f67}
-.q-avatars i:nth-child(2){--j:#339997;background-color:#397454}
-.q-avatars i:nth-child(3){--j:#ce7541;background-color:#735e49}
-.won .q-avatars{filter:none;opacity:1}.won .q-avatars i:not(:first-child){display:none}
-.won .q-wall-title{color:#b5ed80}.won .q-wall{background:#99ff6510;border-color:#b5ed5433}
-.q-actions{gap:8px}.q-actions button{gap:6px;justify-content:center;flex:1;min-height:43px;line-height:1.4;border-radius:12px;border:1px solid transparent;font-size:.8rem;padding:5px 6px}
-.q-route{color:#21122f;background:#dba6ff}
-#quest-card .q-check{color:#e8def4;background:#c084fc14;border-color:#ba8bdf65}
-.q-actions button:hover{filter:brightness(1.18)}
-.q-note{font-size:.78rem;color:#caccd4;line-height:1.45}
-@media(max-width:365px){
-  #quest-card{padding:11px;gap:8px}.q-actions button{font-size:.74rem}
-  .q-actions svg{display:none}.q-stats{font-size:.76rem}
-  .quest-icon{display:none}
-}
-@media(max-height:489px) and (min-width:601px){
-  #quest-card{left:10px;bottom:28px;transform:none;width:min(360px,46vw);gap:7px;padding:10px}
+@media (max-width: 375px) {
+  .q-actions button { font-size: .78rem; gap: 5px; }
+  .q-actions svg { width: 15px; height: 15px; }
+  .q-stats { font-size: .76rem; }
+  .q-stats span { padding: 8px 4px; gap: 4px; }
 }
 
-.q-route[aria-pressed=true]{font-size:.75rem}
-.q-route[aria-pressed=true] svg{display:none}
-
-.story{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1;align-items:center;margin-top:8px;--sound:#e3bbff}
-.trail-card .story{--sound:#cbf889;margin:0}
-.story button{min-height:40px;border-radius:12px;border:1px solid color-mix(in srgb,var(--sound) 25%,transparent);display:flex;align-items:center;justify-content:center;gap:8px;font-size:.82rem;background:color-mix(in srgb,var(--sound) 7%,transparent);color:var(--sound)}
-.story button:hover{background:color-mix(in srgb,var(--sound) 15%,transparent)}
-.story svg{width:18px;height:18px}
-.story .listen{flex:1;min-width:0}
-.story .replace{width:42px}
-
-.story small{width:100%;color:#f0e7f7;font-size:.76rem;text-align:center}
-
-.listening .q-actions,.listening .q-wall,.listening .q-stats,.listening .q-note,
-.listening .choices,.listening .story .replace{display:none!important}
-.listening .story{margin:0}
-.story .narrator{width:100%;display:flex;gap:10px;align-items:center;border:1px solid color-mix(in srgb,var(--sound) 28%,transparent);border-radius:16px;background:linear-gradient(110deg,color-mix(in srgb,var(--sound) 9%,transparent),transparent),#090e18bf;padding:10px}
-.narrator button{border:none;background:none;min-width:32px;min-height:40px;padding:0;gap:2px}
-.narrator .voice-toggle{background:var(--sound);color:#1c1129;width:42px;min-width:42px;height:42px;border-radius:50%;box-shadow:0 0 15px color-mix(in srgb,var(--sound) 18%,transparent)}
-.narrator .voice-toggle:hover{background:color-mix(in srgb,var(--sound) 80%,white)}
-.narrator .voice-toggle svg{fill:currentColor;width:19px;height:19px}
-.record{min-width:48px;flex:1}
-.waveform{height:29px;position:relative}
-.waveform svg{position:absolute;inset:0;width:100%;height:100%;fill:#9598aa59;stroke:none}
-.waveform svg+svg{fill:var(--sound);clip-path:inset(0 calc(100% - var(--progress)) 0 0)}
-.waveform{pointer-events:none;user-select:none}
-.timings{display:flex;justify-content:space-between;font:600 11px/1.2 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color:#c0bac9}
-.timings time:first-child{color:var(--sound)}
-.narrator .turn{color:#9b99a9;flex-direction:column;font:600 10px/1 "Segoe UI",sans-serif}
-.narrator .turn svg{height:21px;width:21px}
-.narrator .turn[aria-pressed=true]{color:var(--sound)}
-.narrator .voice-close{min-width:25px;color:#c5bfcd}
-@media(max-width:380px),(max-height:480px){.story .narrator{gap:6px;padding:7px}}
-
-.quest-marker.mystery-marker{color:#fff8d6}
-.mystery-marker::before{content:"";position:absolute;inset:3px;border-radius:50%;background:radial-gradient(circle,#ffc443bd 0%,#ffc1375e 35%,#ffa31c00 71%);pointer-events:none}
-.mystery-marker svg{filter:drop-shadow(0 .8px 1.25px #603009bd);animation:glimmer 5.4s ease-in-out infinite}
-@keyframes glimmer{0%,100%{transform:translateY(-1px)}50%{transform:translateY(1px)}}
-#festival{color:#9be7b3}#vineyard{color:#d6a2ff}
-@media(prefers-reduced-motion:reduce){.mystery-marker svg{animation:none}}
-@media(max-height:570px){.map-tools{gap:4px;top:9px}.map-tools .map-button{height:36px;width:36px}}
-@media(max-width:355px){.brand{max-width:calc(100vw - 76px);gap:6px;font-size:clamp(.65rem,3.6vw,.79rem);padding-right:8px}.brand span:last-child{white-space:normal;line-height:1.18}}
+/* ==========================================================================
+   SHORT LANDSCAPE MOBILE (<= 489px tall, > 600px wide): Sharp left dock
+   ========================================================================== */
+@media (max-height: 489px) and (min-width: 601px) {
+  .trail-card,
+  #quest-card {
+    left: 0;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    width: min(330px, 46vw);
+    max-height: 100dvh;
+    border-top: 0;
+    border-right: 2px solid var(--lime);
+    align-content: start;
+    grid-template-columns: 1fr;
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    row-gap: 8px;
+  }
+  .trail-details,
+  .choices,
+  .trail-card .story,
+  .q-stats,
+  .q-wall,
+  .q-actions,
+  #quest-card .story { grid-column: 1 / -1; }
+  .focus-button,
+  .q-actions button,
+  .story button { min-height: 42px; font-size: .8rem; }
+  .story .narrator { gap: 6px; padding: 6px; }
+}

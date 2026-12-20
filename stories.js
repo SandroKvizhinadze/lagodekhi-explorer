@@ -1,5 +1,12 @@
-import {player} from './player.js?v=43';
+import {player} from './player.js?v=55';
 const root='/api/stories',headers={'X-Story':'1'};
+const builtin={
+  demidov:'./stories/demidov.mp3?v=53',
+  lake:'./stories/lake.mp3?v=55',
+  meteo:'./stories/meteo.mp3?v=55',
+  ninoskhevi:'./stories/ninoskhevi.mp3?v=53',
+  rocho:'./stories/rocho.mp3?v=53',
+};
 let access,loading;
 async function sync(){
   try{
@@ -24,7 +31,7 @@ export function story(card,map,area){
   let id,chosen,busy=false,place,focus,session=0;
   const note=t=>{msg.hidden=!t;msg.textContent=t};
   const update=()=>{
-    const file=access?.files?.[id];
+    const file=access?.files?.[id]||builtin[id];
     replace.hidden=!access?.admin||!file;
     btn.disabled=replace.disabled=busy;
     btn.title=access?.admin&&!file?'აუდიოს ატვირთვა':'';
@@ -42,16 +49,17 @@ export function story(card,map,area){
   replace.onclick=pick;
   btn.onclick=async()=>{
     const token=++session;note('');
-    if(!access){loading=sync();await loading;update()}
+    if(!access&&!builtin[id]){loading=sync();await loading;update()}
     if(token!==session)return;
-    if(!access)return note('დაკავშირება ვერ მოხერხდა. სცადე თავიდან.');
-    if(access.admin&&!access.files[id])return pick();
-    if(!access.files[id]){
+    const remote=access?.files?.[id];
+    if(!remote&&!builtin[id]){
+      if(!access)return note('დაკავშირება ვერ მოხერხდა. სცადე თავიდან.');
+      if(access.admin)return pick();
       loading=sync();await loading;update();
       if(token!==session)return;
-      if(!access?.files[id])return note('ამ ადგილის ისტორია ჯერ არ დამატებულა.');
+      if(!access?.files?.[id])return note('ამ ადგილის ისტორია ჯერ არ დამატებულა.');
     }
-    const src=root+'/'+id+'?v='+access.files[id];
+    const src=access?.files?.[id]?root+'/'+id+'?v='+access.files[id]:builtin[id];
     focus?.();
     audio.src=src;btn.hidden=true;controls.open(place);
     try{await audio.play()}catch(e){

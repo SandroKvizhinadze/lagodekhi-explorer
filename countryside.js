@@ -2,7 +2,7 @@ import {Scene,Mesh,Float32BufferAttribute,InstancedBufferGeometry,
   InstancedBufferAttribute,ShaderMaterial,DoubleSide,Color,BoxGeometry,CylinderGeometry,
   InstancedMesh,MeshBasicMaterial,Object3D,DynamicDrawUsage} from './vendor/three.module.min.js';
 import {heightAt,habitatAt} from './world-data.js?v=41';
-import {surfaceShader} from './surface.js?v=41';
+import {surfaceShader} from './surface.js?v=59';
 
 // One sloped-roof dwelling, scaled and rotated to fit each empty roadside lot.
 function cottage(){
@@ -23,38 +23,178 @@ function cottage(){
   }
   return {vertices,colors};
 }
-// A pair of angled cordons, sunlit leafy crowns, end posts and fruit.
-function vines(){
+
+// Helper for sculpted individual 3D plants along a normalized row x in [0,1],
+// y in real metres across the row, and z in real metres above ground.
+function plantBuilder(){
   const vertices=[],colors=[];
-  function tri(a,b,c,color,gain=1){
+  function tri(a,b,c,rgb,gain=1){
     vertices.push(...a,...b,...c);
-    for(let i=0;i<3;i++)colors.push(color[0]*gain,color[1]*gain,color[2]*gain);
+    for(let i=0;i<3;i++)colors.push(rgb[0]*gain,rgb[1]*gain,rgb[2]*gain);
   }
-  function poly(a,b,c,d,col,f=1){tri(a,b,c,col,f);tri(a,c,d,col,f*.91)}
-  const oak=[.52,.35,.19],plum=[.43,.18,.55];
+  function quad(a,b,c,d,rgb,gain=1){tri(a,b,c,rgb,gain);tri(a,c,d,rgb,gain*.93)}
+  function crown(cx,cy,zBot,zMid,zTop,rx,ry,n,colTop,colBot,rot=0){
+    const ring=[];
+    for(let k=0;k<n;k++){
+      const a=rot+k*Math.PI*2/n;
+      const jit=.88+.2*Math.sin(k*2.7+cx*31);
+      ring.push([cx+Math.cos(a)*rx*jit,cy+Math.sin(a)*ry*jit,zMid]);
+    }
+    const top=[cx,cy,zTop],bot=[cx,cy,zBot];
+    for(let k=0;k<n;k++){
+      const p=ring[k],q=ring[(k+1)%n];
+      const shade=.88+.18*Math.sin(k*1.7+rot);
+      tri(p,q,top,colTop,shade);
+      tri(q,p,bot,colBot,shade*.85);
+    }
+  }
+  return {vertices,colors,tri,quad,crown};
+}
+
+// A pair of angled cordons, sunlit leafy crowns, end posts and fruit (close hero vineyards).
+function vines(){
+  const b=plantBuilder();
+  const oak=[.50,.34,.19],plum=[.40,.17,.48];
   for(let j=0;j<=12;j++){
     const f=j/12;
     for(const sign of [-1,1]){
-      const x=f+sign*.001;
-      poly([x,-.11,0],[x,.11,0],[x,.11,2],[x,-.11,2],oak,sign>0?.85:1.13);
-      poly([f-.001,sign*.11,0],[f+.001,sign*.11,0],[f+.001,sign*.11,2],[f-.001,sign*.11,2],oak);
+      const x=f+sign*.0012;
+      b.quad([x,-.09,0],[x,.09,0],[x,.09,1.85],[x,-.09,1.85],oak,sign>0?.86:1.12);
+      b.quad([f-.0012,sign*.09,0],[f+.0012,sign*.09,0],[f+.0012,sign*.09,1.85],[f-.0012,sign*.09,1.85],oak);
     }
-    if(j<12)poly([f,0,.8],[f+1/12,0,.8],[f+1/12,0,.93],[f,0,.93],oak,.82);
+    if(j<12)b.quad([f,0,.78],[f+1/12,0,.78],[f+1/12,0,.89],[f,0,.89],oak,.82);
   }
-  for(let j=0;j<42;j++){
-    const f=(j+.5)/42,tip=[f,.21*Math.sin(j*4.73),1.75+.26*Math.sin(j*7.7)];
-    const low=[f,0,.49],g=.9+.11*Math.sin(j*.72),r=.68+.12*Math.sin(1.32*j);
-    const ring=[[f-.016,0,1.1],[f-.007,r,1.18],[f+.009,r,1.07],[f+.016,0,1.23],[f,-r,1.09]];
-    for(let k=0;k<5;k++){
-      tri(ring[k],ring[(k+1)%5],tip,[.36,.61,.14],g*(k<2?1.07:.81));
-      tri(ring[k],ring[(k+1)%5],low,[.15,.36,.13],g);
-    }
+  for(let j=0;j<38;j++){
+    const f=(j+.5)/38,cy=.14*Math.sin(j*4.73);
+    const g=.9+.12*Math.sin(j*.72),ry=.52+.12*Math.sin(1.32*j);
+    b.crown(f,cy,.48,1.08,1.62+Math.sin(j*7.7)*.18,.012,ry,5,[.31,.53,.16],[.17,.35,.13],j*.9);
     const s=j%2?1:-1;
-    tri([f-.003,s*.61,1],[f+.002,s*.62,.96],[f,s*.47,.52],plum);
-    tri([f-.003,s*.61,1],[f,s*.68,.83],[f,s*.47,.52],plum,1.44);
+    b.tri([f-.003,s*.48,.96],[f+.003,s*.50,.92],[f,s*.38,.52],plum,g);
+    b.tri([f-.003,s*.48,.96],[f,s*.56,.80],[f,s*.38,.52],plum,g*1.3);
   }
-  return {vertices,colors};
+  return {vertices:b.vertices,colors:b.colors};
 }
+
+// Type 0: Vineyard row — wooden trellis posts + discrete bushy grapevine foliage clumps (no walls!)
+function vineRowMesh(){
+  const b=plantBuilder();
+  const oak=[.49,.34,.20],leafTop=[.30,.52,.17],leafBot=[.17,.34,.13],grape=[.41,.17,.47];
+  const posts=7;
+  for(let i=0;i<=posts;i++){
+    const x=i/posts;
+    b.quad([x-.002,-.06,0],[x+.002,-.06,0],[x+.002,-.06,1.52],[x-.002,-.06,1.52],oak,1.05);
+    b.quad([x,.06,0],[x,-.06,0],[x,-.06,1.52],[x,.06,1.52],oak,.85);
+  }
+  // Discrete irregular vine foliage bushes spaced along the wire
+  const bushes=20;
+  for(let i=0;i<bushes;i++){
+    const f=(i+.5)/bushes;
+    const cy=.11*Math.sin(i*3.7);
+    const h=1.34+.24*Math.sin(i*2.3);
+    const r=.44+.11*Math.cos(i*1.9);
+    b.crown(f,cy,.46,.96,h,.016,r,5,leafTop,leafBot,i*1.1);
+    if(i%2===0){
+      const s=i%4===0?1:-1;
+      b.tri([f-.004,cy+s*.36,.86],[f+.004,cy+s*.38,.82],[f,cy+s*.28,.48],grape,1.15);
+    }
+  }
+  return {vertices:b.vertices,colors:b.colors};
+}
+
+// Type 1: Golden Wheat — organic scattered sheaves & nodding grain tufts blending naturally (no walls!)
+function wheatRowMesh(){
+  const b=plantBuilder();
+  const stalk=[.64,.53,.24],ear=[.84,.72,.38],earHi=[.90,.80,.48];
+  const tufts=38;
+  for(let i=0;i<tufts;i++){
+    const f=(i+.3+.4*Math.abs(Math.sin(i*7.13)))/tufts;
+    const cy=((Math.sin(i*12.9898)*43758.5453)%1);
+    const y=(cy-Math.floor(cy)-.5)*2.55;
+    const h=.68+.26*Math.abs(Math.sin(i*3.91));
+    // 3 fanned slender wheat blades/ears per tuft
+    for(let k=0;k<3;k++){
+      const ang=i*1.7+k*2.09;
+      const leanY=Math.sin(ang)*.34,leanX=Math.cos(ang)*.008;
+      const w=.12;
+      const c=k===0?earHi:ear;
+      b.tri([f-.002,y-w,0],[f+.002,y+w,0],[f+leanX,y+leanY,h],k===2?stalk:c,.92+.14*(k%2));
+      b.tri([f-.004,y,0],[f+.004,y,0],[f+leanX*.8,y+leanY*.8,h*.94],c,.88);
+    }
+  }
+  return {vertices:b.vertices,colors:b.colors};
+}
+
+// Type 2: Corn / Maize — discrete individual stalks with arching broad leaves & golden tassels!
+function cornRowMesh(){
+  const b=plantBuilder();
+  const stem=[.28,.46,.16],leaf=[.36,.58,.19],leafHi=[.47,.68,.24],tassel=[.80,.70,.38];
+  const plants=22;
+  for(let i=0;i<plants;i++){
+    const f=(i+.5)/plants;
+    const cy=.14*Math.sin(i*5.3);
+    const h=1.55+.36*Math.abs(Math.sin(i*2.71));
+    // Slender vertical stalk
+    b.tri([f-.0025,cy-.08,0],[f+.0025,cy+.08,0],[f,cy,h],stem,.95);
+    b.tri([f-.0025,cy+.08,0],[f+.0025,cy-.08,0],[f,cy,h],stem,.85);
+    // 3 arching broad maize leaves radiating outward
+    for(let k=0;k<3;k++){
+      const ang=i*1.3+k*2.094;
+      const ly=Math.sin(ang)*(.52+.12*(k%2)),lx=Math.cos(ang)*.012;
+      const z0=.45+k*.32,zPeak=z0+.38,zTip=z0+.14;
+      const col=k===1?leafHi:leaf;
+      b.tri([f,cy,z0],[f+lx*.45,cy+ly*.45,zPeak],[f+lx,cy+ly,zTip],col,.95+.1*(k%2));
+      b.tri([f,cy,z0+.14],[f+lx*.45,cy+ly*.45,zPeak+.04],[f+lx,cy+ly,zTip],col,.84);
+    }
+    // Pale golden corn tassel at top
+    b.tri([f-.003,cy-.09,h-.14],[f+.003,cy+.09,h-.14],[f,cy,h+.18],tassel,1.05);
+  }
+  return {vertices:b.vertices,colors:b.colors};
+}
+
+// Type 3: Cabbages / Vegetables — discrete round low blue-green cabbage heads with outer rosette leaves!
+function cabbageRowMesh(){
+  const b=plantBuilder();
+  const outer=[.24,.47,.37],outerHi=[.32,.56,.44],head=[.47,.68,.52],headBot=[.27,.49,.39];
+  const plants=20;
+  for(let i=0;i<plants;i++){
+    const f=(i+.5)/plants;
+    const cy=.10*Math.sin(i*6.1);
+    const sc=.86+.26*Math.abs(Math.sin(i*3.3));
+    // 4 spreading waxy outer basal leaves hugging the soil
+    for(let k=0;k<4;k++){
+      const a=i*.8+k*Math.PI*.5;
+      const ry=Math.sin(a)*.46*sc,rx=Math.cos(a)*.011*sc;
+      const sy=Math.cos(a)*.17*sc,sx=-Math.sin(a)*.004*sc;
+      b.tri([f-sx,cy-sy,.04],[f+sx,cy+sy,.04],[f+rx,cy+ry,.17*sc],k%2?outerHi:outer,.95);
+    }
+    // Compact rounded pale-jade cabbage head in center
+    b.crown(f,cy,.03,.24*sc,.44*sc,.0075*sc,.27*sc,6,head,headBot,i*.7);
+  }
+  return {vertices:b.vertices,colors:b.colors};
+}
+
+// Type 4: Sunflowers — tall individual green stems, side leaves, and sun-facing golden flower heads!
+function sunflowerRowMesh(){
+  const b=plantBuilder();
+  const stem=[.27,.46,.16],leaf=[.34,.55,.19],petal=[.90,.72,.16],center=[.28,.17,.09];
+  const plants=18;
+  for(let i=0;i<plants;i++){
+    const f=(i+.5)/plants;
+    const cy=.13*Math.sin(i*4.1);
+    const h=1.28+.32*Math.abs(Math.sin(i*2.9));
+    // Stem
+    b.tri([f-.002,cy-.07,0],[f+.002,cy+.07,0],[f,cy,h],stem,.92);
+    // 2 opposing broad side leaves
+    b.tri([f,cy,.52],[f,cy+.42,.74],[f,cy+.28,.48],leaf,1.02);
+    b.tri([f,cy,.64],[f,cy-.42,.84],[f,cy-.28,.58],leaf,.88);
+    // Sun-facing tilted golden flower head + dark brown seed disk
+    const rY=.28,rX=.0065,hz=h-.02;
+    b.crown(f,cy,hz-.16,hz,hz+.19,rX,rY,6,petal,petal,i*.5);
+    b.tri([f-rX*.45,cy-rY*.45,hz+.05],[f+rX*.45,cy-rY*.45,hz+.05],[f,cy+rY*.55,hz+.21],center,1.05);
+  }
+  return {vertices:b.vertices,colors:b.colors};
+}
+
 function strip(steps){
   const vertices=[];
   for(let j=0;j<steps;j++){
@@ -71,16 +211,6 @@ function tile(n){
   }
   return {vertices};
 }
-function trellis(){
-  const vertices=[];
-  for(let i=0;i<14;i++){
-    const a=i/14,b=(i+1)/14;
-    for(const s of [-1,1]){
-      vertices.push(a,s,0,b,s,0,b,0,1,a,s,0,b,0,1,a,0,1);
-    }
-  }
-  return {vertices};
-}
 function instanced(scene,base,vertex,fragment,uniforms,capacity,transparent=false){
   const geometry=new InstancedBufferGeometry();
   geometry.setAttribute('position',new Float32BufferAttribute(base.vertices,3));
@@ -93,6 +223,7 @@ function instanced(scene,base,vertex,fragment,uniforms,capacity,transparent=fals
   mesh.frustumCulled=false;scene.add(mesh);
   let n=0;
   return {
+    mesh,
     reset(){n=0},
     add(x,y,u,v,r,s,t,w){if(n<capacity){a.setXYZW(n,x,y,u,v);b.setXYZW(n++,r,s,t,w)}},
     flush(){
@@ -134,6 +265,10 @@ function tractorFleet(scene){
     }
   }
   return (near,t,area)=>{
+    if(!near.length){
+      if(bodies.visible||wheels.visible){bodies.visible=wheels.visible=false;bodies.count=wheels.count=0}
+      return;
+    }
     wheels.count=bodies.count=0;
     for(const [x,y,w,h,a,vine,id] of near){
       if(bodies.count>=470)break;
@@ -141,34 +276,65 @@ function tractorFleet(scene){
       const u=((turn?2-f:f)*2-1)*(w-7);
       const v=vine?0:(id%3-1)*h*.48;
       const X=x+Math.cos(a)*u-Math.sin(a)*v,Y=y+Math.sin(a)*u+Math.cos(a)*v;
-      draw(X,Y,area.elevation(X,Y)+.06,a+(turn?Math.PI:0),t,id);
+      const gz=area.world?heightAt(area.world,X,Y)*area.exaggeration:area.elevation(X,Y);
+      draw(X,Y,gz+.06,a+(turn?Math.PI:0),t,id);
     }
-    for(const m of [wheels,bodies]){m.visible=!!m.count;if(m.count)m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true}
+    for(const m of [wheels,bodies]){
+      m.visible=!!m.count;
+      if(m.count){
+        m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,m.count*16);m.instanceMatrix.needsUpdate=true;
+        m.instanceColor.clearUpdateRanges();m.instanceColor.addUpdateRange(0,m.count*3);m.instanceColor.needsUpdate=true;
+      }
+    }
   };
 }
 export function countryside(map,area,surface){
-  const scene=new Scene(),fleet=tractorFleet(scene),clock={value:0},u={...surface.uniforms,clock};
+  const scene=new Scene(),fleet=tractorFleet(scene),clock={value:0},zoom={value:10},lens={value:1024},u={...surface.uniforms,clock,zoom,lens};
   const homes=instanced(scene,cottage(),`
+    uniform float zoom;
     attribute vec3 hue;varying vec3 shade;
     void main(){
+      vec4 c=projectionMatrix*vec4(a.xy,b.z,1.);
+      if(c.w<=0.||abs(c.x)>c.w*1.12||abs(c.y)>c.w*1.15){gl_Position=vec4(2.,2.,2.,1.);shade=vec3(0.);return;}
       vec2 offset=mat2(b.x,b.y,-b.y,b.x)*(position.xy*a.zw);
       shade=hue*b.w;
       if(hue.r>hue.g*1.75&&b.w<.92)shade=vec3(.3,.4,.47)*hue.r;
-      gl_Position=projectionMatrix*vec4(a.xy+offset,floorAt(a.xy,b.z)+position.z,1.);
+      float g=zoom>=13.8?floorAt(a.xy,b.z):b.z;
+      gl_Position=projectionMatrix*vec4(a.xy+offset,g+position.z,1.);
     }`,`varying vec3 shade;void main(){gl_FragColor=vec4(shade,1.);}`,u,8000);
-  const rows=instanced(scene,trellis(),`
-    varying vec3 shade;
+
+  // Shared GPU-culled individual-plant vertex shader for all 5 sculpted crop types.
+  // Modern optimization: culls sub-pixel far rows (ppm < 0.35 px/m) BEFORE any terrain lookup,
+  // and computes floorAt() only when close (ppm >= 0.85 px/m) with smooth linear slope interpolation.
+  const cropVertex=(swayAmp)=>`
+    uniform float lens;
+    attribute vec3 hue;varying vec3 shade;
     void main(){
-      float along=position.x;
-      vec2 p=mix(a.xy,a.zw,along);
-      float raised=position.z*b.w;
-      vec2 n=normalize(vec2(a.y-a.w,a.z-a.x));
-      p+=n*(position.y*(b.w>.6?.83:.54)+raised*sin(clock*1.6+p.x*.41)*.033);
-      float ground=floorAt(p,mix(b.x,b.y,along));
-      gl_Position=projectionMatrix*vec4(p,ground+raised+.07,1.);
-      shade=mix(vec3(.42,.54,.15),vec3(.12,.40,.14),step(.6,b.w))*b.z;
-      shade+=vec3(.19,.22,.064)*position.z+.055*position.y+.067*sin(along*39.6+b.z*39.);
-    }`,`varying vec3 shade;void main(){gl_FragColor=vec4(shade,1.);}`,u,4000);
+      vec2 mid=(a.xy+a.zw)*.5;
+      float midZ=(b.x+b.y)*.5;
+      vec4 clip=projectionMatrix*vec4(mid,midZ,1.);
+      float ppm=lens/max(clip.w,.00001);
+      if(clip.w<=0.||ppm<.35||abs(clip.x)>clip.w*1.24||abs(clip.y)>clip.w*1.24){
+        gl_Position=vec4(2.,2.,2.,1.);shade=vec3(0.);return;
+      }
+      vec2 d=a.zw-a.xy;
+      vec2 n=normalize(vec2(-d.y,d.x));
+      vec2 p=a.xy+d*position.x+n*position.y;
+      float baseZ=mix(b.x,b.y,position.x);
+      float ground=ppm>=.85?floorAt(mid,midZ)+(baseZ-midZ):baseZ;
+      float sway=${swayAmp}*smoothstep(.12,1.45,position.z)*sin(clock*1.9+p.x*.28+p.y*.22+b.w);
+      p+=n*sway;
+      shade=hue*b.z;
+      gl_Position=projectionMatrix*vec4(p,ground+position.z+.03,1.);
+    }`;
+  const cropFrag=`varying vec3 shade;void main(){gl_FragColor=vec4(shade,1.);}`;
+  const vineRows=instanced(scene,vineRowMesh(),cropVertex('.035'),cropFrag,u,3800);
+  const wheatRows=instanced(scene,wheatRowMesh(),cropVertex('.085'),cropFrag,u,2600);
+  const cornRows=instanced(scene,cornRowMesh(),cropVertex('.055'),cropFrag,u,2600);
+  const cabbageRows=instanced(scene,cabbageRowMesh(),cropVertex('.008'),cropFrag,u,2600);
+  const sunflowerRows=instanced(scene,sunflowerRowMesh(),cropVertex('.042'),cropFrag,u,2600);
+  const cropBatches=[vineRows,wheatRows,cornRows,cabbageRows,sunflowerRows];
+
   const vinesNear=instanced(scene,vines(),`
     attribute vec3 hue;varying vec3 shade;
     void main(){
@@ -181,11 +347,13 @@ export function countryside(map,area,surface){
     }`,`varying vec3 shade;void main(){gl_FragColor=vec4(shade,1.);}`,u,280);
   // Interpolate the exact loaded terrain along each OSM river reach.
   const flow=instanced(scene,strip(9),`
+    uniform float zoom;
     varying vec2 uvFlow;
     void main(){
       vec2 d=a.zw-a.xy;
-      vec2 p=mix(a.xy,a.zw,position.x)+normalize(vec2(-d.y,d.x))*b.z*position.y;
-      float ground=floorAt(p,mix(b.x,b.y,position.x));
+      vec2 p=mix(a.xy,a.zw,position.x)+normalize(vec2(-d.y,d.x))*abs(b.z)*position.y;
+      float base=mix(b.x,b.y,position.x);
+      float ground=(b.z>0.&&zoom>=13.8)?floorAt(p,base):base;
       gl_Position=projectionMatrix*vec4(p,ground+.25,1.);
       uvFlow=vec2(position.x*length(d)+b.w,position.y);
     }`,`uniform float clock;varying vec2 uvFlow;
@@ -222,61 +390,161 @@ export function countryside(map,area,surface){
   const CELL=640,key=(x,y)=>Math.floor(x/CELL)+Math.floor(y/CELL)*256;
   function index(data){
     buckets=new Map();
+    const ex=area.exaggeration;
     function put(x,y,type,entry){
       const k=key(x,y);
       if(!buckets.has(k))buckets.set(k,{rivers:[],fields:[],streams:[]});
       buckets.get(k)[type].push(entry);
     }
-    for(const type of ['rivers','fields'])for(const row of data.valley[type])put(row[0],row[1],type,row);
-    for(const [x,y,a,b,start,big] of data.valley.streams){
-      const length=Math.hypot(a-x,b-y),n=Math.ceil(length/60);
-      for(let i=0;i<n;i++){
-        const u=x+(a-x)*i/n,v=y+(b-y)*i/n;
-        const k=habitatAt(data,u+(a-x)/(2*n),v+(b-y)/(2*n));
-        if(k===10||k===7)continue;
-        put(u,v,'streams',[u,v,u+(a-x)/n,v+(b-y)/n,start+length*i/n,big]);
+    function sampleH(x,y){
+      const {left,top,cols,rows}=data;
+      if(x<left||y<top||x>=left+cols*192-24||y>=top+rows*192-24)return NaN;
+      return heightAt(data,x,y);
+    }
+    // Gently pull canyon-wall river vertices into the true DEM valley thalweg
+    function thalweg(x,y){
+      if(Math.hypot(x,y)<160)return [x,y];
+      let bx=x,by=y,bh=sampleH(x,y);
+      if(!Number.isFinite(bh))return [x,y];
+      for(const step of [12,8]){
+        let nx=bx,ny=by,nh=bh;
+        for(const [dx,dy] of [[step,0],[-step,0],[0,step],[0,-step],[step*.7,step*.7],[-step*.7,step*.7],[step*.7,-step*.7],[-step*.7,-step*.7]]){
+          const h=sampleH(bx+dx,by+dy);
+          if(Number.isFinite(h)&&h<nh-1.2){nh=h;nx=bx+dx;ny=by+dy}
+        }
+        if(nh>=bh-1.2)break;
+        bx=nx;by=ny;bh=nh;
+      }
+      return [bx,by];
+    }
+    const inside=(x,y)=>{if(!area.inside||!area.coords)return true;const p=area.coords(x,y);return area.inside(p.lng,p.lat)};
+    for(const type of ['rivers','fields'])for(const row of data.valley[type]){
+      if(type==='rivers'&&!inside(row[0],row[1]))continue;
+      put(row[0],row[1],type,row);
+    }
+
+    // Group raw OSM stream segments into connected chains so flow ALWAYS goes strictly downhill.
+    const chains=[];
+    let cur=null;
+    for(const seg of data.valley.streams){
+      const [x,y,a,b,,big]=seg;
+      if(cur&&cur.big===big&&Math.hypot(cur.pts.at(-1)[0]-x,cur.pts.at(-1)[1]-y)<2.5){
+        cur.pts.push([a,b]);
+      }else{
+        cur={big,pts:[[x,y],[a,b]]};
+        chains.push(cur);
       }
     }
+    const addSpan=(x1,y1,z1,x2,y2,z2,dist,big,pinned=false)=>{
+      const length=Math.hypot(x2-x1,y2-y1);
+      if(length<.5)return dist;
+      const n=Math.max(1,Math.ceil(length/55));
+      for(let i=0;i<n;i++){
+        const f0=i/n,f1=(i+1)/n;
+        const u0=x1+(x2-x1)*f0,v0=y1+(y2-y1)*f0;
+        const u1=x1+(x2-x1)*f1,v1=y1+(y2-y1)*f1;
+        const mu=(u0+u1)*.5,mv=(v0+v1)*.5;
+        if(!pinned){
+          if(!inside(mu,mv))continue;
+          const k=habitatAt(data,mu,mv);
+          if(k===10||k===7)continue;
+          // Exclude any OSM stream passing directly underneath the Ninoskhevi waterfall cliff or inside its pool
+          if(Math.hypot(mu-12,mv+16)<34&&Math.hypot(mu,mv)<42)continue;
+        }
+        put(u0,v0,'streams',[u0,v0,u1,v1,dist+length*f0,big,(z1+(z2-z1)*f0)*ex,(z1+(z2-z1)*f1)*ex,pinned]);
+      }
+      return dist+length;
+    };
+    for(const chain of chains){
+      const pts=chain.pts.map(([x,y])=>thalweg(x,y));
+      const rawZ=pts.map(([x,y])=>sampleH(x,y));
+      // Reverse entire chain if head is lower than tail (upstream-digitized OSM river)
+      const zHead=rawZ[0],zTail=rawZ.at(-1);
+      if(Number.isFinite(zHead)&&Number.isFinite(zTail)&&zHead<zTail-.2){
+        pts.reverse();rawZ.reverse();
+      }else if(pts.length===2&&Number.isFinite(zHead)&&Number.isFinite(zTail)&&zHead<zTail){
+        pts.reverse();rawZ.reverse();
+      }
+      // Enforce strict monotonic non-increasing downhill elevation along every river
+      const zs=rawZ.slice();
+      for(let i=1;i<zs.length;i++){
+        if(Number.isFinite(zs[i])&&Number.isFinite(zs[i-1])&&zs[i]>zs[i-1])zs[i]=zs[i-1];
+      }
+      let dist=0;
+      for(let i=1;i<pts.length;i++){
+        const [x1,y1]=pts[i-1],[x2,y2]=pts[i];
+        const z1=Number.isFinite(zs[i-1])?zs[i-1]:heightAt(data,x1,y1);
+        const z2=Number.isFinite(zs[i])?zs[i]:heightAt(data,x2,y2);
+        dist=addSpan(x1,y1,z1,x2,y2,z2,dist,chain.big,false);
+      }
+    }
+    // Ground-hugging pool outlet joining Ninoskhevi waterfall plunge pool to the downstream channel
+    addSpan(-10.1,17.4,heightAt(data,-10.1,17.4),-20,22,heightAt(data,-20,22),0,1,false);
   }
-  let built=false;
+  let built=false,lastFocusAt=0,la=1e9,lb=1e9,lr=-1,lm=0,lpx=1e9,lpy=1e9;
+  const ringOffsets=[];
+  for(let r=0;r<=15;r++){
+    const ring=[];
+    for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++)if(Math.max(Math.abs(i),Math.abs(j))===r)ring.push([i,j]);
+    ringOffsets.push(ring);
+  }
   function focus(data,cx,cy,z){
     const fallback=(x,y)=>heightAt(data,x,y)*area.exaggeration;
-    const radius=z>=16?2:z>=14?4:z>=13?7:z>=12?11:15;
-    const a=Math.floor(cx/CELL),b=Math.floor(cy/CELL),px=Math.floor(cx/128),py=Math.floor(cy/128);
-    const next=[a,b,radius,z>=14,z>=13,z>=16?px:null,z>=16?py:null].join('/');
-    if(next===last)return;
-    last=next;near=[];water.reset();flow.reset();rows.reset();vinesNear.reset();
+    const radius=z>=16?2:z>=14?4:z>=13?6:z>=12?7:10;
+    const a=Math.floor(cx/CELL),b=Math.floor(cy/CELL);
+    const mask=(z>=12?1:0)|(z>=12.5?2:0)|(z>=14?4:0)|(z>=16?8:0);
+    const px=z>=16?Math.floor(cx/128):0,py=z>=16?Math.floor(cy/128):0;
+    if(a===la&&b===lb&&radius===lr&&mask===lm&&px===lpx&&py===lpy)return;
+    const now=performance.now();
+    if(built&&(map.isEasing?.()||(map.isMoving?.()&&z>=13&&now-lastFocusAt<120)))return;
+    lastFocusAt=now;
+    la=a;lb=b;lr=radius;lm=mask;lpx=px;lpy=py;
+    near=[];water.reset();flow.reset();vinesNear.reset();
+    for(const cb of cropBatches)cb.reset();
     // Static homes are retained in one batch while moving at every zoom.
     if(!built){
       for(const [x,y,w,h,r] of data.valley.houses)
         homes.add(x,y,w,h,Math.cos(r),Math.sin(r),fallback(x,y),.83+Math.abs((x+y)%23)*.012);
       homes.flush();built=true;
     }
-    for(let r=0;r<=radius;r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){
-      if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;
+    if(z>=12)for(let r=0;r<=radius;r++)for(const [i,j] of ringOffsets[r]){
       const patch=buckets.get((b+j)*256+a+i);
       if(!patch)continue;
-      if(z>=13)for(const [x,y,mask] of patch.rivers)
+      if(z>=12.5)for(const [x,y,mask] of patch.rivers)
         water.add(x,y,fallback(x,y),mask,0,0,0,0);
-      for(const [x,y,X,Y,d,big] of patch.streams)
-        flow.add(x,y,X,Y,fallback(x,y),fallback(X,Y),big?2.05:1.31,d);
+      for(const [x,y,X,Y,d,big,z1,z2,pinned] of patch.streams)
+        flow.add(x,y,X,Y,z1,z2,(pinned?-1:1)*(big?2.05:1.31),d);
       if(z<13||r>2)continue;
       for(const field of patch.fields){
         const [x,y,w,h,angle,vine,id]=field;
-        if(id%3===1)near.push(field);
-        if(z<14)continue;
+        if(id%2===1)near.push(field);
+        if(z<14.2||r>1)continue;
         const c=Math.cos(angle),s=Math.sin(angle);
-        const lush=vine&&z>=16&&Math.hypot(x-(px+.5)*128,y-(py+.5)*128)<305;
-        const batch=lush?vinesNear:rows;
-        for(let v=-h+2;v<h-1;v+=vine?3.45:3.1){
+        const lush=vine&&z>=16&&Math.hypot(x-(px+.5)*128,y-(py+.5)*128)<280;
+        // Distinct sculpted 3D individual-plant crops: 0=vineyard, 1=wheat, 2=corn, 3=cabbage, 4=sunflower
+        const ctype=vine?0:(1+(id%4));
+        const batch=lush?vinesNear:cropBatches[ctype];
+        const step=vine?3.5:ctype===1?2.55:ctype===3?2.35:3.1;
+        const tint=.88+(id%12)*.018;
+        for(let v=-h+2;v<h-1.5;v+=step){
           if(vine&&Math.abs(v)<2.7)continue;
-          const u=x-s*v,l=y+c*v;
-          batch.add(u-c*w,l-s*w,u+c*w,l+s*w,fallback(u-c*w,l-s*w),fallback(u+c*w,l+s*w),
-            .85+(id%14)*.023,vine?1.44:.48);
+          const u0=x-s*v,l0=y+c*v;
+          const x0=u0-c*w,y0=l0-s*w,x1=u0+c*w,y1=l0+s*w;
+          if(lush){
+            batch.add(x0,y0,x1,y1,fallback(x0,y0),fallback(x1,y1),tint,1.44);
+          }else{
+            // Split ~100m field rows into 2 realistic ~50m segments so individual plants stay crisply spaced
+            const xm=(x0+x1)*.5,ym=(y0+y1)*.5;
+            const z0=fallback(x0,y0),zm=fallback(xm,ym),z1=fallback(x1,y1);
+            const ph=(id*.7+v*.3)%6.28;
+            batch.add(x0,y0,xm,ym,z0,zm,tint,ph);
+            batch.add(xm,ym,x1,y1,zm,z1,tint,ph+1.9);
+          }
         }
       }
     }
-    rows.flush();vinesNear.flush();flow.flush();water.flush();
+    for(const cb of cropBatches)cb.flush();
+    vinesNear.flush();flow.flush();water.flush();
   }
   return {
     render(renderer,camera,t){
@@ -285,9 +553,14 @@ export function countryside(map,area,surface){
       if(!buckets)index(data);
       const [x,y]=area.local(map.getCenter());
       focus(data,x,y,z);
+      zoom.value=z;
+      const pe=camera.projectionMatrix.elements;
+      lens.value=(renderer.domElement?.clientWidth||1024)*.5*Math.hypot(pe[0],pe[4],pe[8]);
+      homes.mesh.visible=built&&z>=10.8;
       clock.value=t;
       fleet(near,t,area);
-      renderer.render(scene,camera);
+      const kids=scene.children;
+      for(let i=0;i<kids.length;i++)if(kids[i].visible){renderer.render(scene,camera);break}
     },
     dispose(){for(const m of scene.children){m.geometry.dispose();m.material.dispose();m.dispose?.()}}
   };

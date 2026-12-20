@@ -1,10 +1,10 @@
-const name = 'lagodekhi-shell-v43';
-const files = ['./winter.js?v=41','./snowpack.png','./ground1.png','./ground2.png','./ground3.png','./ground4.png','./ground5.png','./ground6.png','./orbit.js?v=43','./song.js?v=41','./flights.js?v=41','./audio-credits.txt','./festival.js?v=41','./sky.js?v=41','./countryside.js?v=41','./wildsounds.js?v=41','./parcels.json','./valley.png','./valley.bin','./player.js?v=43','./visibility.js?v=41','./foundations.js?v=41','./surface.js?v=41','./stories.js?v=43','./treks.json','./dioramas.js?v=41','./landmarks.js?v=41','./quests.js?v=43',
-  './lagodekhi.bin','./world-data.js?v=41','./region.js?v=27','./life.js?v=41',
-  './index.html','./style.css?v=41','./app.js?v=43','./region.json','./manifest.webmanifest',
+const name = 'lagodekhi-shell-v83';
+const files = ['./winter.js?v=74','./snowpack.png?v=74','./roads.json?v=78','./rivers.json?v=68','./riverbeds.png?v=73','./bridges.json?v=77','./bridges.js?v=77','./trails3d.js?v=78','./living-valley.js?v=82','./valley-extra.json?v=68','./clouds.js?v=81','./ground1.png','./ground2.png','./ground3.png','./ground5.png','./ground6.png','./orbit.js?v=43','./song.js?v=41','./flights.js?v=41','./audio-credits.txt','./festival.js?v=52','./sky.js?v=81','./countryside.js?v=82','./wildsounds.js?v=52','./parcels.json?v=73','./valley.png?v=73','./valley.bin','./player.js?v=55','./visibility.js?v=41','./foundations.js?v=76','./surface.js?v=59','./stories.js?v=55','./treks.json?v=55','./dioramas.js?v=74','./landmarks.js?v=74','./quests.js?v=78',
+  './lagodekhi.bin','./world-data.js?v=41','./region.js?v=68','./life.js?v=81',
+  './index.html','./style.css?v=83','./app.js?v=83','./region.json?v=74','./manifest.webmanifest',
   './icon.svg','./icon-192.png','./icon-512.png','./vendor/maplibre-gl.js',
   './vendor/maplibre-gl.css','./vendor/georgian.woff2',
-  './sound.js?v=41','./forest.js?v=41','./waterfall.js?v=41','./vendor/three.module.min.js','./vendor/three.core.min.js',
+  './sound.js?v=56','./forest.js?v=81','./waterfall.js?v=82','./vendor/three.module.min.js','./vendor/three.core.min.js',
 ];
 const urls = new Set(files.map((path) => new URL(path, self.registration.scope).href));
 self.addEventListener('install', (event) => {
@@ -28,7 +28,7 @@ self.addEventListener('fetch', (event) => {
       return response;
     }));
   } else if (urls.has(event.request.url)) {
-    event.respondWith(caches.match(event.request).then(hit=>hit || fetch(event.request)));
+    event.respondWith(caches.match(event.request).then(hit=>hit || fetch(event.request)).catch(()=>fetch(event.request)));
   }
 });
 

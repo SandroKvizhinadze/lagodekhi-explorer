@@ -27,7 +27,7 @@ export function fieldRecordings(ctx){
   land.connect(master);sky.connect(master);master.connect(ctx.destination);
   const music=lullaby(ctx,master);
   let ended=false,quiet=false,ducked=false;
-  music.level(.024);
+  music.level(.052);
   const stopRequests=new AbortController();
   function fetchClip(key){
     if(buffers.has(key))return buffers.get(key);
@@ -114,7 +114,7 @@ export function fieldRecordings(ctx){
     if(quiet!==muted){quiet=muted;fade(master.gain,muted?0:1,.06)}
     if(ducked!==narrating){
       ducked=narrating;fade(land.gain,ducked?.12:1,.55);
-      music.level(ducked?.004:.024);
+      music.level(ducked?.009:.052);
     }
     if(quiet||ducked)rotors(0,0,1);
     for(const [key,volume] of Object.entries(levels))set(key,quiet?0:volume*weights[key]);

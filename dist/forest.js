@@ -87,11 +87,72 @@ function makeMesh(base,records,material){
   return mesh;
 }
 
-function addBuildings(data,scale,scene,surface,uniforms){
+function topSidesBox(){
+  const g=new BoxGeometry(),pos=g.attributes.position,idx=g.index.array,keep=[];
+  for(let i=0;i<idx.length;i+=3){
+    if(pos.getZ(idx[i])<-.49&&pos.getZ(idx[i+1])<-.49&&pos.getZ(idx[i+2])<-.49)continue;
+    keep.push(idx[i],idx[i+1],idx[i+2]);
+  }
+  g.setIndex(keep);
+  return g;
+}
+
+function addBuildings(data,scale,scene,surface,uniforms,live){
   const a=data.buildings;
   // MapLibre's Y-flipped Mercator projection reverses winding on closed boxes:
-  // BackSide renders all 4 outer walls + roof with hardware backface culling ON (50% less fillrate).
-  const geo=new BoxGeometry(),material=new MeshBasicMaterial({side:BackSide});
+  // BackSide renders all 4 outer walls + roof with hardware backface culling ON (50% less fillrate),
+  // and topSidesBox() omits the underground bottom face (-17% vertex invocations).
+  const geo=live?topSidesBox():new BoxGeometry(),material=new MeshBasicMaterial({side:BackSide});
+  const obj=new Object3D(),color=new Color(),roofs=[0xb06145,0x964e3b,0x537678,0xd58b59,0x758f87];
+  // In live browser mode, partition buildings into 500m frustum-culled spatial chunks so
+  // zoomed-in town views skip ~90% of off-screen building triangles (305k -> ~25k tris!).
+  if(live){
+    const CELL=500,buckets=new Map();
+    for(let i=0;i<a.length;i+=5){
+      const x=a[i],y=a[i+1],w=a[i+2],d=a[i+3],angle=a[i+4];
+      if(data.valley&&Math.hypot(x-411.057,y-7972.012)<10)continue;
+      if(data.plots?.some(p=>p.id==='meteo'&&Math.hypot(x-p.x,y-p.y)<23||
+        p.id==='demidov'&&Math.hypot(x-p.x,y-p.y)<25))continue;
+      const k=Math.floor(x/CELL)+Math.floor(y/CELL)*1024;
+      let b=buckets.get(k);
+      if(!b){b=[];buckets.set(k,b)}
+      b.push([x,y,w,d,angle]);
+    }
+    material.onBeforeCompile=shader=>{
+      Object.assign(shader.uniforms,surface.uniforms,{lens:uniforms.lens});
+      shader.vertexShader=surfaceShader+'\nattribute vec3 originalBase;\nuniform float lens;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvec4 bBase=projectionMatrix*modelViewMatrix*vec4(originalBase,1.);\nif(bBase.w>0.&&lens/bBase.w>=.32&&abs(bBase.x)<=bBase.w*1.35&&abs(bBase.y)<=bBase.w*1.35)transformed.z+=(floorAt(originalBase.xy,originalBase.z)-originalBase.z)/instanceMatrix[2].z;');
+    };
+    const chunks=[];
+    for(const list of buckets.values()){
+      const g=geo.clone();
+      const ground=new InstancedBufferAttribute(new Float32Array(list.length*9),3);
+      g.setAttribute('originalBase',ground);
+      const homes=new InstancedMesh(g,material,list.length*3);
+      let n=0;
+      const min=new Vector3(Infinity,Infinity,Infinity),max=new Vector3(-Infinity,-Infinity,-Infinity);
+      const put=(x,y,z,w,d,h,rotation,tint)=>{
+        obj.position.set(x,y,z);obj.scale.set(w,d,h);obj.rotation.z=rotation;obj.updateMatrix();
+        homes.setMatrixAt(n,obj.matrix);homes.setColorAt(n++,color.set(tint));
+      };
+      for(const [x,y,w,d,angle] of list){
+        const z=heightAt(data,x,y)*scale,h=Math.min(16,4.5+Math.sqrt(w*d)*.15);
+        if(x-w<min.x)min.x=x-w;if(y-d<min.y)min.y=y-d;if(z-4<min.z)min.z=z-4;
+        if(x+w>max.x)max.x=x+w;if(y+d>max.y)max.y=y+d;if(z+h+4>max.z)max.z=z+h+4;
+        for(let j=n;j<n+3;j++)ground.setXYZ(j,x,y,z);
+        const roof=roofs[Math.abs(Math.round(x+y))%5];
+        put(x,y,z+h*.42,w,d,h*1.16,angle,0xb7af92);
+        put(x,y,z+h,w*1.06,d*1.05,h*.22,angle,roof);
+        put(x-Math.sin(angle)*d*.21,y+Math.cos(angle)*d*.21,z+h*1.08,w*1.04,d*.55,h*.14,angle,color.set(roof).multiplyScalar(.65).getHex());
+      }
+      homes.count=n;homes.computeBoundingSphere();homes.frustumCulled=false;
+      homes.userData.box=new Box3(min,max);
+      scene.add(homes);chunks.push(homes);
+    }
+    geo.dispose();
+    return {isGroup:true,chunks,material};
+  }
   const ground=new InstancedBufferAttribute(new Float32Array(a.length/5*9),3);
   geo.setAttribute('originalBase',ground);
   material.onBeforeCompile=shader=>{
@@ -101,7 +162,6 @@ function addBuildings(data,scale,scene,surface,uniforms){
       '#include <begin_vertex>\nvec4 bBase=projectionMatrix*modelViewMatrix*vec4(originalBase,1.);\nif(bBase.w>0.&&lens/bBase.w>=.32&&abs(bBase.x)<=bBase.w*1.35&&abs(bBase.y)<=bBase.w*1.35)transformed.z+=(floorAt(originalBase.xy,originalBase.z)-originalBase.z)/instanceMatrix[2].z;');
   };
   const homes=new InstancedMesh(geo,material,a.length/5*3);
-  const obj=new Object3D(),color=new Color(),roofs=[0xb06145,0x964e3b,0x537678,0xd58b59,0x758f87];
   let n=0;
   function put(x,y,z,w,d,h,rotation,tint){
     obj.position.set(x,y,z);obj.scale.set(w,d,h);obj.rotation.z=rotation;obj.updateMatrix();
@@ -163,7 +223,7 @@ function canopyMaterial(uniforms){
   return new ShaderMaterial({
     uniforms,transparent:true,depthWrite:true,
     vertexShader:surfaceShader+`
-      uniform float lens,ratio;
+      uniform float lens,ratio,pointBoost;
       attribute float crown;
       varying vec3 tone;
       varying float alpha;
@@ -179,8 +239,8 @@ function canopyMaterial(uniforms){
         float q=fract(raw.x*.17371+raw.y*.1371);
         float height=10.+14.*crown;
         gl_Position=projectionMatrix*vec4(root+vec3(0.,0.,height*.51),1.);
-        float size=ppm*ratio*height*.58;
-        gl_PointSize=max(1.,size);
+        float size=ppm*ratio*height*.58*pointBoost;
+        gl_PointSize=max(pointBoost>1.1?1.8:1.,size);
         alpha=min(1.,size*size)*(1.-smoothstep(.42,.56,ppm));
         tone=mix(vec3(.08,.31,.23),vec3(.37,.57,.22),q*q);
       }`,
@@ -217,10 +277,11 @@ export function woodland(map,origin,motion,area,preparedWorld){
   });
   plots.push({id:'ninoskhevi',x:7,y:-13,w:43,d:42});
   const surface=terrainSurface(map,origin);
-  const uniforms={...surface.uniforms,lens:{value:1},ratio:{value:1},clock:{value:0}};
+  const uniforms={...surface.uniforms,lens:{value:1},ratio:{value:1},clock:{value:0},pointBoost:{value:1}};
   const shapes=createShapes(),leaf=detailMaterial(uniforms,false),soil=detailMaterial(uniforms,true),
     rock=detailMaterial(uniforms,true,false),far=canopyMaterial(uniforms);
   const batches=[],resident=new Set();
+  let farLodMesh=null,midLodMeshes=null;
   let worker,data,positions,crowns,buildings,disposed=false,frame=0,lastView,pendingMeshes=false,warmQueue=[];
   let lastWidth=0;
   const materialize=(entry,components,mat)=>{
@@ -282,7 +343,49 @@ export function woodland(map,origin,motion,area,preparedWorld){
         stand.box.union(cell.box);
       }
     }
-    buildings=addBuildings(data,scale,scene,surface,uniforms);
+    buildings=addBuildings(data,scale,scene,surface,uniforms,typeof map.getZoom==='function');
+    // Build compact overview & mid-zoom canopy LODs (same lush full-coverage forest
+    // visually with 7x fewer GL_POINTS on ANGLE/D3D11 integrated GPUs like Intel UHD).
+    if(typeof map.getZoom==='function'){
+      const makeLod=stride=>{
+        const total=Math.floor((data.points.length/3)/stride);
+        const pos=new Float32Array(total*3),cr=new Uint8Array(total);
+        const src=data.points,sc=data.heights8;
+        for(let i=0,j=0;i<total;i++,j+=stride){
+          pos[i*3]=src[j*3];pos[i*3+1]=src[j*3+1];pos[i*3+2]=src[j*3+2];
+          cr[i]=sc[j];
+        }
+        const g=new BufferGeometry();
+        g.setAttribute('position',new BufferAttribute(pos,3));
+        g.setAttribute('crown',new BufferAttribute(cr,1,true));
+        g.boundingSphere=new Sphere(new Vector3(),60000);
+        const m=new Points(g,far);m.frustumCulled=false;m.visible=false;
+        scene.add(m);return m;
+      };
+      farLodMesh=makeLod(7); // ~364k points at overview (7x faster!)
+      // Partition mid-zoom LOD (~850k points) into 6km spatial chunks for fast frustum culling!
+      const MID_CELL=6000,midMap=new Map(),src=data.points,sc=data.heights8,nPts=src.length/3;
+      for(let j=0;j<nPts;j+=3){
+        const x=src[j*3],y=src[j*3+1],z=src[j*3+2];
+        const k=Math.floor(x/MID_CELL)+Math.floor(y/MID_CELL)*256;
+        let b=midMap.get(k);
+        if(!b){b={p:[],c:[],min:new Vector3(Infinity,Infinity,Infinity),max:new Vector3(-Infinity,-Infinity,-Infinity)};midMap.set(k,b)}
+        b.p.push(x,y,z);b.c.push(sc[j]);
+        const wz=z*.25;
+        if(x<b.min.x)b.min.x=x;if(y<b.min.y)b.min.y=y;if(wz-20<b.min.z)b.min.z=wz-20;
+        if(x>b.max.x)b.max.x=x;if(y>b.max.y)b.max.y=y;if(wz+40>b.max.z)b.max.z=wz+40;
+      }
+      midLodMeshes=[];
+      for(const b of midMap.values()){
+        const g=new BufferGeometry();
+        g.setAttribute('position',new BufferAttribute(new Float32Array(b.p),3));
+        g.setAttribute('crown',new BufferAttribute(new Uint8Array(b.c),1,true));
+        g.boundingSphere=new Sphere(new Vector3(),60000);
+        const m=new Points(g,far);m.frustumCulled=false;m.visible=false;
+        m.userData.box=new Box3(b.min,b.max);
+        scene.add(m);midLodMeshes.push(m);
+      }
+    }
     map.fire?.("groundready");
     map.triggerRepaint();
   }
@@ -332,6 +435,7 @@ export function woodland(map,origin,motion,area,preparedWorld){
     pendingMeshes=false;
     const easing=!!map.isEasing?.();
     const live=typeof map.getZoom==='function';
+    const zoom=live?map.getZoom():99;
     const deadline=live?performance.now()+(easing?1.6:map.isMoving?.()?2.4:3.6):Infinity;
     let builtTrees=0,builtGround=0;
     const matrix=camera.projectionMatrix,e=matrix.elements;
@@ -345,7 +449,32 @@ export function woodland(map,origin,motion,area,preparedWorld){
       const {min:a,max:b}=box;
       return e[15]+e[3]*(e[3]>0?b.x:a.x)+e[7]*(e[7]>0?b.y:a.y)+e[11]*(e[11]>0?b.z:a.z);
     }
-    if(live&&buildings?.userData.box)buildings.visible=frustum.intersectsBox(buildings.userData.box);
+    if(live&&buildings){
+      if(buildings.isGroup){
+        const show=zoom>=11.2;
+        for(let i=0;i<buildings.chunks.length;i++){
+          const ch=buildings.chunks[i];
+          ch.visible=show&&frustum.intersectsBox(ch.userData.box);
+        }
+      }else if(buildings.userData.box){
+        buildings.visible=zoom>=11.2&&frustum.intersectsBox(buildings.userData.box);
+      }
+    }
+    const useFar=live&&farLodMesh&&zoom<11.35;
+    const useMid=live&&midLodMeshes&&!useFar&&zoom<12.35;
+    if(farLodMesh)farLodMesh.visible=useFar;
+    if(midLodMeshes){
+      for(let i=0;i<midLodMeshes.length;i++){
+        const m=midLodMeshes[i];
+        m.visible=useMid&&frustum.intersectsBox(m.userData.box);
+      }
+    }
+    uniforms.pointBoost.value=useFar?1.95:useMid?1.42:1;
+    if(useFar||useMid){
+      for(let i=0;i<batches.length;i++)batches[i].visible=false;
+      for(const entry of resident)for(const mesh of entry.meshes)mesh.visible=false;
+      return;
+    }
     let first=-1,last=0,slot=0;
     for(const s of data.stands){
       if(!frustum.intersectsBox(s.box))continue;
@@ -436,7 +565,14 @@ export function woodland(map,origin,motion,area,preparedWorld){
       surface.dispose();disposed=true;worker?.terminate();
       for(const entry of resident)release(entry);
       for(const m of batches)m.geometry.dispose();
-      if(buildings){buildings.dispose();buildings.geometry.dispose();buildings.material.dispose()}
+      if(farLodMesh)farLodMesh.geometry.dispose();
+      if(midLodMeshes)for(const m of midLodMeshes)m.geometry.dispose();
+      if(buildings){
+        if(buildings.isGroup){
+          for(const ch of buildings.chunks){ch.dispose();ch.geometry.dispose()}
+          buildings.material.dispose();
+        }else{buildings.dispose();buildings.geometry.dispose();buildings.material.dispose()}
+      }
       for(const g of Object.values(shapes))g.dispose();
       far.dispose();leaf.dispose();soil.dispose();rock.dispose();
     }

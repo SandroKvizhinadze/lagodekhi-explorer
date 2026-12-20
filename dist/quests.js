@@ -1,4 +1,4 @@
-import {story} from './stories.js?v=55';
+import {story} from './stories.js?v=90';
 // The marker order matches the DEM and OSM snapshot in treks.json.
 export const places=[
   {id:'lake',title:'შავკლდის ტბა',name:'Black Rock Lake',top:58,span:760,icon:'M2 14l7-10 6 8 3-4 4 6M6 9l3 1 2-2M3 17q2 2 5 0t5 0t5 0t4 0M5 21h14'},
@@ -152,7 +152,7 @@ export function createQuests(map,area,region,data,motion,resetBase){
     const zoom=Math.min(19,Math.log2(space/(512*q.span*units)));
     const wide=innerHeight<490&&innerWidth>600;
     const padding={...neutral,left:wide?card.offsetWidth:0,bottom:wide?0:Math.round(Math.min(card.offsetHeight*.86,stage.clientHeight*.38))};
-    const target={center:q.ll,zoom,pitch:q.index===0?37:43,bearing:q.index===1?-8:17,padding};
+    const target={center:q.ll,zoom,pitch:q.index===0?37:43,bearing:0,padding};
     const elevation=q.elevation*area.exaggeration;
     const duration=motion.matches?0:1050;
     if(area.flyTo){
